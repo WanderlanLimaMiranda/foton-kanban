@@ -3,6 +3,7 @@ import {
   positionBetween,
   type CreateItemInput,
   type MoveItemInput,
+  type TransferItemInput,
   type UpdateItemInput,
   type WorkItem,
 } from '@foton/shared';
@@ -468,6 +469,84 @@ export async function restoreItem(
   );
   await openTransition(client, itemId, item.board_id, column, item.is_column_done);
   await logActivity(client, itemId, actorId, 'restored', null, true);
+  if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
+  return getItem(client, itemId);
+}
+
+/**
+ * Transfere o item para outro quadro do mesmo projeto: entra na primeira coluna, na raia padrão,
+ * ao final da coluna. Mantém identificador, histórico, comentários, anexos e vínculos.
+ */
+export async function transferItem(
+  client: Client,
+  actorId: string,
+  itemId: string,
+  input: TransferItemInput,
+): Promise<WorkItem> {
+  const item = await lockItem(client, itemId);
+  if (item.deleted_at) throw notFound();
+  await assertVersion(client, item, input.version);
+
+  // Quadro inexistente ou de outro projeto recebem a mesma resposta, sem revelar nada.
+  const { rows: boards } = await client.query<{ id: string; name: string; archived: boolean }>(
+    'SELECT id, name, archived FROM boards WHERE id = $1 AND project_id = $2',
+    [input.boardId, item.project_id],
+  );
+  const target = boards[0];
+  if (!target) {
+    throw unprocessable('invalid_board', 'O quadro de destino precisa ser do mesmo projeto');
+  }
+  if (target.id === item.board_id) {
+    throw unprocessable('same_board', 'O item já está neste quadro');
+  }
+  if (target.archived) throw unprocessable('board_archived', 'O quadro de destino está arquivado');
+
+  const column = await lockColumn(client, target.id, null);
+  const swimlaneId = await findSwimlane(client, target.id, null);
+  const wip = await checkWip(client, column, itemId);
+  const last = await client.query<{ max: number | null }>(
+    `SELECT max(position) AS max FROM work_items
+      WHERE board_id = $1 AND column_id = $2 AND swimlane_id = $3 AND NOT is_column_done
+        AND deleted_at IS NULL`,
+    [target.id, column.id, swimlaneId],
+  );
+  const position = positionBetween(last.rows[0]?.max ?? null, null)!;
+
+  const from = await client.query<{ board_name: string; column_name: string }>(
+    `SELECT b.name AS board_name, c.name AS column_name
+       FROM boards b JOIN board_columns c ON c.board_id = b.id
+      WHERE b.id = $1 AND c.id = $2`,
+    [item.board_id, item.column_id],
+  );
+
+  await client.query(
+    `UPDATE work_items
+        SET board_id = $2, column_id = $3, swimlane_id = $4, is_column_done = false, position = $5,
+            version = version + 1,
+            started_at = coalesce(started_at, CASE WHEN $6::column_state = 'in_progress' THEN now() END),
+            completed_at = coalesce(completed_at, CASE WHEN $6::column_state = 'done' THEN now() END)
+      WHERE id = $1`,
+    [itemId, target.id, column.id, swimlaneId, position, column.state],
+  );
+  await closeTransition(client, itemId);
+  await openTransition(client, itemId, target.id, column, false);
+
+  await logActivity(
+    client,
+    itemId,
+    actorId,
+    'board',
+    { id: item.board_id, name: from.rows[0]?.board_name ?? null },
+    { id: target.id, name: target.name },
+  );
+  await logActivity(
+    client,
+    itemId,
+    actorId,
+    'column',
+    { id: item.column_id, name: from.rows[0]?.column_name ?? null },
+    { id: column.id, name: column.name },
+  );
   if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
   return getItem(client, itemId);
 }

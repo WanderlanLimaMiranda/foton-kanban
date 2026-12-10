@@ -71,6 +71,7 @@ Todas em `.env` (veja `.env.example`). `npm run setup` gera os segredos.
 | `COOKIE_SECURE`                 | `true`                    | Cookie só em HTTPS; localhost é aceito pelos navegadores   |
 | `LOGIN_RATE_LIMIT_PER_MINUTE`   | `10`                      | Tentativas de login por minuto                             |
 | `TRUST_PROXY_HOPS`              | `0` (`1` no Compose)      | Quantos proxies confiáveis à frente da API                 |
+| `UPLOAD_DIR`                    | `./uploads` (`/app/uploads` no Compose) | Onde os anexos ficam gravados                |
 | `LOG_LEVEL`                     | `info`                    | Nível de log do Fastify                                    |
 | `WEB_PORT` / `API_PORT` / `WEB_DEV_PORT` | `8080` / `3000` / `5173` | Portas expostas                                  |
 | `DB_PORT`                       | `5433`                    | Porta do Postgres no host (só em 127.0.0.1)                |

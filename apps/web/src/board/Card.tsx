@@ -1,8 +1,9 @@
 import type { BoardColumn, WorkItem } from '@foton/shared';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar } from '../components/ui';
+import { useCardMenu } from './cardMenu';
 import { PRIORITY_LABELS, TYPE_LABELS, staleDays } from './model';
 
 interface Props {
@@ -88,7 +89,16 @@ function tagHue(tag: string): number {
 }
 
 export function SortableCard({ item, column, cellId, canEdit, onOpen }: Props) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const menu = useCardMenu();
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
     id: item.id,
     data: { cellId },
     disabled: !canEdit,
@@ -106,18 +116,90 @@ export function SortableCard({ item, column, cellId, canEdit, onOpen }: Props) {
     <div
       ref={setNodeRef}
       style={style}
-      className={`card-wrap${isDragging ? ' is-dragging' : ''}`}
-      {...attributes}
-      {...listeners}
-      onKeyDown={onKeyDown}
-      onClick={() => onOpen(item)}
-      role="button"
-      aria-roledescription={canEdit ? 'cartão arrastável' : 'cartão'}
-      aria-label={`${item.key}: ${item.title}${item.blocked ? ', bloqueado' : ''}${
-        item.assignee ? `, responsável ${item.assignee.name}` : ''
-      }. Enter abre; espaço pega para mover.`}
+      className={`card-slot${menu.onTransfer ? ' has-menu' : ''}`}
     >
-      <CardView item={item} column={column} />
+      <div
+        ref={setActivatorNodeRef}
+        className={`card-wrap${isDragging ? ' is-dragging' : ''}`}
+        {...attributes}
+        {...listeners}
+        onKeyDown={onKeyDown}
+        onClick={() => onOpen(item)}
+        role="button"
+        aria-roledescription={canEdit ? 'cartão arrastável' : 'cartão'}
+        aria-label={`${item.key}: ${item.title}${item.blocked ? ', bloqueado' : ''}${
+          item.assignee ? `, responsável ${item.assignee.name}` : ''
+        }. Enter abre; espaço pega para mover.`}
+      >
+        <CardView item={item} column={column} />
+      </div>
+      {menu.onTransfer && !isDragging && (
+        <CardMenu item={item} onOpen={onOpen} onTransfer={menu.onTransfer} />
+      )}
+    </div>
+  );
+}
+
+/** Menu "⋯" do cartão: abrir e transferir para outro quadro. */
+function CardMenu({
+  item,
+  onOpen,
+  onTransfer,
+}: {
+  item: WorkItem;
+  onOpen: (item: WorkItem) => void;
+  onTransfer: (item: WorkItem) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+  const choose = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+  return (
+    <div
+      ref={root}
+      className={`card-menu${open ? ' is-open' : ''}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          setOpen(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="card-menu-button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Ações de ${item.key}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        ⋯
+      </button>
+      {open && (
+        <div className="card-menu-list" role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            autoFocus
+            onClick={() => choose(() => onOpen(item))}
+          >
+            Abrir
+          </button>
+          <button type="button" role="menuitem" onClick={() => choose(() => onTransfer(item))}>
+            Transferir para outro quadro…
+          </button>
+        </div>
+      )}
     </div>
   );
 }

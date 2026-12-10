@@ -96,6 +96,22 @@ O IP do cliente só é lido de `X-Forwarded-For` quando há proxies confiáveis 
 - **Auditoria**: ações administrativas (papéis, equipe, quadros, arquivamento) vão para `audit_log`;
   mudanças de item vão para `activity_log`, um registro por campo alterado.
 
+## Detalhe do item
+
+- **Vínculos** são gravados num só sentido (`parent`, `related`, `blocks`, `duplicates`); o inverso
+  (`child`, `blocked_by`, `duplicated_by`) é derivado na leitura. `related` é normalizado com
+  `source_id < target_id` (CHECK), para não haver dois registros do mesmo par. Um item tem no máximo um
+  pai (índice único) e o gatilho `check_parent_cycle` recusa ciclos, sob um advisory lock por projeto
+  para que duas inserções simultâneas não fechem um ciclo.
+- **Anexos** passam por streaming (`@fastify/multipart`), com limite de 60 MB e lista de tipos
+  permitidos. O arquivo é gravado em `UPLOAD_DIR/<projeto>/<uuid>`; o nome enviado só vai para o
+  banco, depois de limpo. O download exige autenticação e sai com `nosniff`,
+  `Content-Security-Policy: default-src 'none'; sandbox` e `Content-Disposition: attachment`, exceto
+  imagens rasterizadas pedidas com `?inline=1`.
+- **Transferência** mantém id, chave, histórico e tudo o que pende do item; troca quadro, coluna e
+  raia numa transação, fecha a transição de coluna aberta e registra `board` e `column` no histórico.
+- **Menções** são validadas contra a equipe do projeto no servidor; a interface só sugere membros.
+
 ## Frontend
 
 - O token de acesso vive em memória; ao recarregar, a SPA renova a sessão pelo cookie. Renovações

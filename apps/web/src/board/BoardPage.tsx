@@ -1,10 +1,14 @@
 import { hasProjectRole, type WorkItem } from '@foton/shared';
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useBoard, useBoards, useOrg, useProject, useProjectMembers } from '../api/queries';
+import { useMe } from '../auth/AuthContext';
 import { Layout } from '../components/Layout';
+import { useToast } from '../components/Toast';
 import { ErrorBox } from '../components/ui';
 import { BoardGrid } from './BoardGrid';
+import { CardMenuContext, type CardMenuActions } from './cardMenu';
+import { TransferDialog } from './detail/TransferDialog';
 import { ItemDialog } from './ItemDialog';
 import { rememberBoard } from './lastBoard';
 import { useBoardActions } from './useBoardActions';
@@ -44,7 +48,22 @@ export function BoardPage() {
   const boards = useBoards(projectId);
   const members = useProjectMembers(projectId);
   const actions = useBoardActions(boardId);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const me = useMe();
+  const toast = useToast();
+  // O item aberto fica na URL: dá para compartilhar o link e voltar com o botão do navegador.
+  const [params, setParams] = useSearchParams();
+  const openId = params.get('item');
+  const setOpenId = (id: string | null) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (id) next.set('item', id);
+        else next.delete('item');
+        return next;
+      },
+      { replace: Boolean(id && openId) },
+    );
+  const [transferring, setTransferring] = useState<WorkItem | null>(null);
 
   useEffect(() => {
     if (projectId) rememberBoard(projectId, boardId);
@@ -54,6 +73,12 @@ export function BoardPage() {
     ? hasProjectRole(board.data.myRole, 'member') && !board.data.archived
     : false;
   const openItem: WorkItem | undefined = board.data?.items.find((i) => i.id === openId);
+  const otherBoards = (boards.data ?? []).filter((b) => !b.archived && b.id !== boardId);
+  const canTransfer = canEdit && otherBoards.length > 0;
+  const menuActions = useMemo<CardMenuActions>(
+    () => (canTransfer ? { onTransfer: setTransferring } : {}),
+    [canTransfer],
+  );
 
   return (
     <Layout
@@ -93,13 +118,15 @@ export function BoardPage() {
       {board.isPending && <BoardSkeleton />}
       {board.error && <ErrorBox error={board.error} onRetry={() => void board.refetch()} />}
       {board.data && (
-        <BoardGrid
-          board={board.data}
-          canEdit={canEdit}
-          onMove={(item, target, index) => void actions.moveItem(item, target, index)}
-          onCreate={actions.createItem}
-          onOpen={(item) => setOpenId(item.id)}
-        />
+        <CardMenuContext.Provider value={menuActions}>
+          <BoardGrid
+            board={board.data}
+            canEdit={canEdit}
+            onMove={(item, target, index) => void actions.moveItem(item, target, index)}
+            onCreate={actions.createItem}
+            onOpen={(item) => setOpenId(item.id)}
+          />
+        </CardMenuContext.Provider>
       )}
       {openItem && board.data && (
         <ItemDialog
@@ -108,9 +135,27 @@ export function BoardPage() {
           columns={board.data.columns}
           members={members.data ?? []}
           canEdit={canEdit}
+          canModerate={hasProjectRole(board.data.myRole, 'admin')}
+          myId={me.id}
+          onTransfer={canTransfer ? () => setTransferring(openItem) : undefined}
           onClose={() => setOpenId(null)}
           onSave={actions.updateItem}
           onDelete={actions.deleteItem}
+        />
+      )}
+      {transferring && (
+        <TransferDialog
+          item={transferring}
+          boards={boards.data ?? []}
+          onClose={() => setTransferring(null)}
+          onTransfer={async (item, target) => {
+            await actions.transferItem(item, target);
+            if (openId === item.id) setOpenId(null);
+            toast(`${item.key} foi para o quadro ${target.name}.`, 'info', {
+              label: 'Abrir',
+              onClick: () => navigate(`/b/${target.id}?item=${item.id}`),
+            });
+          }}
         />
       )}
     </Layout>

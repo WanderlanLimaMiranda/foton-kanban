@@ -130,7 +130,7 @@ describe('regras de integridade no banco', () => {
     const insert = `INSERT INTO work_item_links (project_id, source_id, target_id, type, created_by)
                     VALUES ($1, $2, $3, $4, $5)`;
 
-    expect((await rejects(insert, [a.projectId, a.id, foreign.id, 'related', admin.id])).code).toBe(
+    expect((await rejects(insert, [a.projectId, a.id, foreign.id, 'blocks', admin.id])).code).toBe(
       '23503',
     );
     expect((await rejects(insert, [a.projectId, a.id, a.id, 'related', admin.id])).code).toBe(

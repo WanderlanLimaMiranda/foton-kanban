@@ -64,11 +64,17 @@ export function Modal({
   onClose,
   children,
   wide = false,
+  drawer = false,
+  actions,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  /** Painel lateral: o quadro continua visível atrás. */
+  drawer?: boolean;
+  /** Botões extras no cabeçalho, antes do fechar. */
+  actions?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -78,7 +84,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={`modal${wide ? ' modal-wide' : ''}`}
+      className={`modal${wide ? ' modal-wide' : ''}${drawer ? ' modal-drawer' : ''}`}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
@@ -90,6 +96,7 @@ export function Modal({
     >
       <header className="modal-header">
         <h2>{title}</h2>
+        {actions}
         <button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}>
           ×
         </button>
