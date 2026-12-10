@@ -216,6 +216,8 @@ export async function projectRoutes(app: FastifyInstance) {
   });
 
   async function assertNotLastProjectAdmin(client: Queryable, projectId: string, userId: string) {
+    // Trava o projeto para serializar alterações concorrentes de admins antes de contar.
+    await client.query('SELECT 1 FROM projects WHERE id = $1 FOR UPDATE', [projectId]);
     const { rows } = await client.query<{ others: number }>(
       `SELECT count(*) AS others FROM project_members
         WHERE project_id = $1 AND role = 'admin' AND user_id <> $2`,

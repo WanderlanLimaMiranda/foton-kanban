@@ -24,7 +24,8 @@ export async function buildApp(options: BuildOptions = {}): Promise<FastifyInsta
   const config = loadConfig(options.config);
   const app = Fastify({
     logger: options.logger ?? { level: config.logLevel },
-    trustProxy: true,
+    // Só confia em X-Forwarded-For pelo número exato de proxies; senão o IP seria forjável.
+    trustProxy: (_address: string, hop: number) => hop < config.trustProxyHops,
     // Correlação por request id: aceita o do proxy ou gera um novo.
     genReqId: (req) => {
       const header = req.headers['x-request-id'];

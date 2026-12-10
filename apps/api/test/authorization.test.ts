@@ -227,3 +227,35 @@ describe('equipe do projeto', () => {
     ]);
   });
 });
+
+describe('invariante de "ao menos um admin" sob concorrência', () => {
+  it('dois admins rebaixando um ao outro ao mesmo tempo: só um consegue', async () => {
+    const { admin, orgId } = await scaffold(ctx);
+    const other = await addPerson(ctx, admin, orgId);
+    await http(ctx)
+      .patch(`/api/v1/organizations/${orgId}/members/${other.id}`)
+      .set(auth(admin))
+      .send({ role: 'admin' })
+      .expect(200);
+
+    const [a, b] = await Promise.all([
+      http(ctx)
+        .patch(`/api/v1/organizations/${orgId}/members/${other.id}`)
+        .set(auth(admin))
+        .send({ role: 'member' }),
+      http(ctx)
+        .patch(`/api/v1/organizations/${orgId}/members/${admin.id}`)
+        .set(auth(other))
+        .send({ role: 'member' }),
+    ]);
+    // O perdedor recebe 409 (último admin) ou 403 (já foi rebaixado): os dois são recusas corretas.
+    const statuses = [a.status, b.status].sort();
+    expect(statuses[0]).toBe(200);
+    expect([403, 409]).toContain(statuses[1]);
+    const { rows } = await ctx.pool.query(
+      `SELECT count(*)::int AS admins FROM memberships WHERE organization_id = $1 AND role = 'admin'`,
+      [orgId],
+    );
+    expect(rows[0].admins).toBe(1);
+  });
+});

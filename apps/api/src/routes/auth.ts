@@ -1,6 +1,7 @@
 import { loginSchema, registerSchema, type Me, type OrgRole } from '@foton/shared';
 import type { FastifyInstance } from 'fastify';
-import { unauthorized } from '../errors';
+import { AppError, unauthorized } from '../errors';
+import { LoginThrottle } from '../lib/login-throttle';
 import { getDummyHash, hashPassword, verifyPassword } from '../lib/password';
 import { userSummary, type UserRow } from '../services/mappers';
 import {
@@ -12,6 +13,8 @@ import {
 } from '../services/tokens';
 
 export async function authRoutes(app: FastifyInstance) {
+  const perAccount = new LoginThrottle(app.config.loginRateLimitPerMinute);
+
   app.post('/auth/register', async (request, reply) => {
     const input = registerSchema.parse(request.body);
     const passwordHash = await hashPassword(input.password);
@@ -30,6 +33,13 @@ export async function authRoutes(app: FastifyInstance) {
     { config: { rateLimit: { max: app.config.loginRateLimitPerMinute, timeWindow: '1 minute' } } },
     async (request, reply) => {
       const input = loginSchema.parse(request.body);
+      if (!perAccount.hit(input.email)) {
+        throw new AppError(
+          429,
+          'rate_limited',
+          'Muitas tentativas para esta conta. Aguarde um minuto.',
+        );
+      }
       const { rows } = await app.db.query<UserRow & { password_hash: string }>(
         'SELECT id, name, email, avatar_url, password_hash FROM users WHERE email = $1',
         [input.email],
@@ -40,6 +50,7 @@ export async function authRoutes(app: FastifyInstance) {
         input.password,
       );
       if (!user || !ok) throw unauthorized('E-mail ou senha incorretos');
+      perAccount.reset(input.email);
       const accessToken = await startSession(app, reply, user.id);
       return { accessToken, user: userSummary(user) };
     },

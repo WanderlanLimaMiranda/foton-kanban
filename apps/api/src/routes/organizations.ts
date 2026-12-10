@@ -153,6 +153,9 @@ export async function organizationRoutes(app: FastifyInstance) {
     orgId: string,
     userId: string,
   ) {
+    // Trava a organização: alterações concorrentes de admins são serializadas e a contagem
+    // abaixo sempre enxerga o resultado da anterior.
+    await client.query('SELECT 1 FROM organizations WHERE id = $1 FOR UPDATE', [orgId]);
     const { rows } = await client.query<{ others: number }>(
       `SELECT count(*) AS others FROM memberships
         WHERE organization_id = $1 AND role = 'admin' AND user_id <> $2`,

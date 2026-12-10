@@ -112,3 +112,28 @@ describe('autenticação', () => {
     }
   });
 });
+
+describe('limite de login resistente a IP forjado', () => {
+  it('trocar o X-Forwarded-For não dribla o limite por conta nem o por IP', async () => {
+    const pool = createPool(testDatabaseUrl());
+    const app = await buildApp({ pool, logger: false, config: { loginRateLimitPerMinute: 3 } });
+    await app.ready();
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 5; i++) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/login',
+          headers: { 'x-forwarded-for': `10.0.0.${i}` },
+          payload: { email: 'alvo@teste.test', password: `tentativa-${i}` },
+        });
+        statuses.push(res.statusCode);
+      }
+      expect(statuses.slice(0, 3)).toEqual([401, 401, 401]);
+      expect(statuses.slice(3)).toEqual([429, 429]);
+    } finally {
+      await app.close();
+      await pool.end();
+    }
+  });
+});
