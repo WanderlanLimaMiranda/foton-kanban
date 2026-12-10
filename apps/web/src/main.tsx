@@ -6,7 +6,16 @@ import { ApiError } from './api/client';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
 import { ToastProvider } from './components/Toast';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/poppins/500.css';
+import '@fontsource/poppins/600.css';
+import '@fontsource/poppins/700.css';
 import './styles.css';
+import { aplicarTema, temaSalvo } from './theme';
+
+aplicarTema(temaSalvo());
 
 const queryClient = new QueryClient({
   defaultOptions: {
