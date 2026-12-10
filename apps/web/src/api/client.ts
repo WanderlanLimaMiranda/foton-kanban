@@ -113,3 +113,57 @@ export async function apiAll<T>(path: string): Promise<T[]> {
   } while (cursor);
   return out;
 }
+
+/**
+ * Requisição autenticada que devolve a resposta crua (upload e download de arquivos).
+ * Renova a sessão uma vez em caso de 401, como `api()`.
+ */
+async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const send = () =>
+    fetch(`/api/v1${path}`, {
+      ...init,
+      credentials: 'include',
+      headers: {
+        ...(init.headers as Record<string, string> | undefined),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+    });
+  let res: Response;
+  try {
+    res = await send();
+  } catch {
+    throw new ApiError(
+      0,
+      'network_error',
+      'Sem conexão com o servidor. Verifique a rede e tente de novo.',
+    );
+  }
+  if (res.status === 401) {
+    if (await refreshSession()) res = await send();
+    else onSessionExpired?.();
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as Partial<ApiErrorBody> | null;
+    throw new ApiError(
+      res.status,
+      data?.error?.code ?? 'http_error',
+      data?.error?.message ?? `Erro ${res.status} ao falar com o servidor`,
+      data?.error?.details,
+    );
+  }
+  return res;
+}
+
+/** Envia um arquivo como multipart/form-data no campo `file`. */
+export async function uploadFile<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await authFetch(path, { method: 'POST', body: form });
+  return (await res.json()) as T;
+}
+
+/** Baixa um arquivo protegido como Blob (o token não vai na URL). */
+export async function fetchBlob(path: string): Promise<Blob> {
+  const res = await authFetch(path);
+  return res.blob();
+}

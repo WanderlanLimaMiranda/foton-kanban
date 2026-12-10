@@ -1,12 +1,17 @@
 import type {
+  ActivityEntry,
+  Attachment,
   Board,
   BoardSummary,
+  ChecklistItem,
+  Comment,
   Organization,
   OrgMember,
   Project,
   ProjectMember,
+  WorkItemLink,
 } from '@foton/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, apiAll } from './client';
 
 export const keys = {
@@ -18,6 +23,9 @@ export const keys = {
   projectMembers: (id: string) => ['project', id, 'members'] as const,
   boards: (projectId: string) => ['project', projectId, 'boards'] as const,
   board: (id: string) => ['board', id] as const,
+  item: (id: string) => ['item', id] as const,
+  itemPart: (id: string, part: 'comments' | 'checklist' | 'links' | 'attachments' | 'history') =>
+    ['item', id, part] as const,
 };
 
 export const useOrgs = () =>
@@ -50,3 +58,36 @@ export const useBoards = (projectId: string | undefined) =>
   });
 export const useBoard = (id: string) =>
   useQuery({ queryKey: keys.board(id), queryFn: () => api<Board>(`/boards/${id}`) });
+
+const list = <T>(path: string) => api<{ data: T[] }>(path).then((r) => r.data);
+
+export const useComments = (itemId: string) =>
+  useQuery({
+    queryKey: keys.itemPart(itemId, 'comments'),
+    queryFn: () => list<Comment>(`/items/${itemId}/comments`),
+  });
+export const useChecklist = (itemId: string) =>
+  useQuery({
+    queryKey: keys.itemPart(itemId, 'checklist'),
+    queryFn: () => list<ChecklistItem>(`/items/${itemId}/checklist`),
+  });
+export const useLinks = (itemId: string) =>
+  useQuery({
+    queryKey: keys.itemPart(itemId, 'links'),
+    queryFn: () => list<WorkItemLink>(`/items/${itemId}/links`),
+  });
+export const useAttachments = (itemId: string) =>
+  useQuery({
+    queryKey: keys.itemPart(itemId, 'attachments'),
+    queryFn: () => list<Attachment>(`/items/${itemId}/attachments`),
+  });
+export const useHistory = (itemId: string) =>
+  useInfiniteQuery({
+    queryKey: keys.itemPart(itemId, 'history'),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      api<{ data: ActivityEntry[]; nextCursor: string | null }>(
+        `/items/${itemId}/history?limit=50${pageParam ? `&cursor=${pageParam}` : ''}`,
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+  });
