@@ -1,0 +1,52 @@
+import type {
+  Board,
+  BoardSummary,
+  Organization,
+  OrgMember,
+  Project,
+  ProjectMember,
+} from '@foton/shared';
+import { useQuery } from '@tanstack/react-query';
+import { api, apiAll } from './client';
+
+export const keys = {
+  orgs: ['orgs'] as const,
+  org: (id: string) => ['org', id] as const,
+  orgMembers: (id: string) => ['org', id, 'members'] as const,
+  projects: (orgId: string) => ['org', orgId, 'projects'] as const,
+  project: (id: string) => ['project', id] as const,
+  projectMembers: (id: string) => ['project', id, 'members'] as const,
+  boards: (projectId: string) => ['project', projectId, 'boards'] as const,
+  board: (id: string) => ['board', id] as const,
+};
+
+export const useOrgs = () =>
+  useQuery({ queryKey: keys.orgs, queryFn: () => apiAll<Organization>('/organizations') });
+export const useOrg = (id: string) =>
+  useQuery({ queryKey: keys.org(id), queryFn: () => api<Organization>(`/organizations/${id}`) });
+export const useOrgMembers = (id: string) =>
+  useQuery({
+    queryKey: keys.orgMembers(id),
+    queryFn: () => apiAll<OrgMember>(`/organizations/${id}/members`),
+  });
+export const useProjects = (orgId: string) =>
+  useQuery({
+    queryKey: keys.projects(orgId),
+    queryFn: () => apiAll<Project>(`/organizations/${orgId}/projects`),
+  });
+export const useProject = (id: string) =>
+  useQuery({ queryKey: keys.project(id), queryFn: () => api<Project>(`/projects/${id}`) });
+export const useProjectMembers = (id: string | undefined) =>
+  useQuery({
+    queryKey: keys.projectMembers(id ?? ''),
+    queryFn: () => apiAll<ProjectMember>(`/projects/${id}/members`),
+    enabled: Boolean(id),
+  });
+export const useBoards = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: keys.boards(projectId ?? ''),
+    queryFn: () => apiAll<BoardSummary>(`/projects/${projectId}/boards`),
+    enabled: Boolean(projectId),
+  });
+export const useBoard = (id: string) =>
+  useQuery({ queryKey: keys.board(id), queryFn: () => api<Board>(`/boards/${id}`) });

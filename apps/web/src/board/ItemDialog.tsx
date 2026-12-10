@@ -1,0 +1,273 @@
+import {
+  WORK_ITEM_TYPES,
+  type BoardColumn,
+  type ProjectMember,
+  type WorkItem,
+} from '@foton/shared';
+import { useEffect, useState, type FormEvent } from 'react';
+import { ApiError } from '../api/client';
+import { Modal, errorMessage } from '../components/ui';
+import { PRIORITY_LABELS, TYPE_LABELS } from './model';
+
+interface Props {
+  item: WorkItem;
+  columns: BoardColumn[];
+  members: ProjectMember[];
+  canEdit: boolean;
+  onClose: () => void;
+  onSave: (item: WorkItem, changes: Record<string, unknown>) => Promise<WorkItem>;
+  onDelete: (item: WorkItem) => Promise<void>;
+}
+
+interface Form {
+  title: string;
+  type: WorkItem['type'];
+  description: string;
+  priority: number;
+  assigneeId: string;
+  estimate: string;
+  tags: string;
+  blocked: boolean;
+  blockedReason: string;
+}
+
+const toForm = (i: WorkItem): Form => ({
+  title: i.title,
+  type: i.type,
+  description: i.description ?? '',
+  priority: i.priority,
+  assigneeId: i.assignee?.id ?? '',
+  estimate: i.estimate === null ? '' : String(i.estimate),
+  tags: i.tags.join(', '),
+  blocked: i.blocked,
+  blockedReason: i.blockedReason ?? '',
+});
+
+/** Só os campos que mudaram em relação ao item. */
+function diff(item: WorkItem, f: Form): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const tags = f.tags
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const estimate = f.estimate.trim() === '' ? null : Number(f.estimate.replace(',', '.'));
+  if (f.title.trim() !== item.title) out.title = f.title.trim();
+  if (f.type !== item.type) out.type = f.type;
+  if ((f.description || null) !== item.description) out.description = f.description || null;
+  if (f.priority !== item.priority) out.priority = f.priority;
+  if ((f.assigneeId || null) !== (item.assignee?.id ?? null)) out.assigneeId = f.assigneeId || null;
+  if (estimate !== item.estimate) out.estimate = estimate;
+  if (JSON.stringify(tags) !== JSON.stringify(item.tags)) out.tags = tags;
+  if (f.blocked !== item.blocked) out.blocked = f.blocked;
+  if (f.blocked && (f.blockedReason || null) !== item.blockedReason)
+    out.blockedReason = f.blockedReason || null;
+  return out;
+}
+
+export function ItemDialog({ item, columns, members, canEdit, onClose, onSave, onDelete }: Props) {
+  const [form, setForm] = useState<Form>(() => toForm(item));
+  const [base, setBase] = useState(item);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const column = columns.find((c) => c.id === item.columnId);
+  const changes = diff(base, form);
+  const dirty = Object.keys(changes).length > 0;
+
+  // Outra pessoa alterou o item e o quadro foi atualizado: sem edição local pendente, acompanha.
+  useEffect(() => {
+    if (item.version !== base.version && !dirty) {
+      setBase(item);
+      setForm(toForm(item));
+    }
+  }, [item, base.version, dirty]);
+
+  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!dirty) return onClose();
+    if ('estimate' in changes && Number.isNaN(changes.estimate)) {
+      setError('A estimativa precisa ser um número.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(base, changes);
+      onClose();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'version_conflict') {
+        const current = (err.details as { current?: WorkItem }).current;
+        if (current) {
+          setBase(current);
+          setForm(toForm(current));
+        }
+        setError(
+          'Outra pessoa alterou este item enquanto você editava. Suas alterações não foram salvas: os campos agora mostram a versão mais recente. Refaça a edição e salve de novo.',
+        );
+      } else {
+        setError(errorMessage(err));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const ro = !canEdit;
+  return (
+    <Modal title={`${item.key} · ${TYPE_LABELS[form.type]}`} onClose={onClose} wide>
+      <form className="item-form" onSubmit={submit}>
+        <label className="full">
+          Título
+          <input
+            value={form.title}
+            maxLength={255}
+            required
+            onChange={(e) => set('title', e.target.value)}
+            readOnly={ro}
+          />
+        </label>
+        <div className="item-meta full">
+          <span>
+            Coluna: <strong>{column?.name ?? '—'}</strong>
+            {column?.isSplit && <> ({item.isColumnDone ? 'feito' : 'fazendo'})</>}
+          </span>
+          <span>
+            Estado:{' '}
+            <strong>
+              {column
+                ? { todo: 'A fazer', in_progress: 'Em andamento', done: 'Concluído' }[column.state]
+                : '—'}
+            </strong>
+          </span>
+          {item.startedAt && (
+            <span>Início: {new Date(item.startedAt).toLocaleDateString('pt-BR')}</span>
+          )}
+          {item.completedAt && (
+            <span>Conclusão: {new Date(item.completedAt).toLocaleDateString('pt-BR')}</span>
+          )}
+        </div>
+        <label>
+          Tipo
+          <select
+            value={form.type}
+            onChange={(e) => set('type', e.target.value as Form['type'])}
+            disabled={ro}
+          >
+            {WORK_ITEM_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {TYPE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Prioridade
+          <select
+            value={form.priority}
+            onChange={(e) => set('priority', Number(e.target.value))}
+            disabled={ro}
+          >
+            {[1, 2, 3, 4].map((p) => (
+              <option key={p} value={p}>
+                {p} · {PRIORITY_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Responsável
+          <select
+            value={form.assigneeId}
+            onChange={(e) => set('assigneeId', e.target.value)}
+            disabled={ro}
+          >
+            <option value="">Sem responsável</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Estimativa (pontos)
+          <input
+            inputMode="decimal"
+            value={form.estimate}
+            onChange={(e) => set('estimate', e.target.value)}
+            readOnly={ro}
+          />
+        </label>
+        <label className="full">
+          Tags (separadas por vírgula)
+          <input value={form.tags} onChange={(e) => set('tags', e.target.value)} readOnly={ro} />
+        </label>
+        <label className="checkbox full">
+          <input
+            type="checkbox"
+            checked={form.blocked}
+            onChange={(e) => set('blocked', e.target.checked)}
+            disabled={ro}
+          />
+          Bloqueado
+        </label>
+        {form.blocked && (
+          <label className="full">
+            Motivo do bloqueio
+            <input
+              value={form.blockedReason}
+              maxLength={500}
+              onChange={(e) => set('blockedReason', e.target.value)}
+              readOnly={ro}
+            />
+          </label>
+        )}
+        <label className="full">
+          Descrição (Markdown)
+          <textarea
+            rows={6}
+            value={form.description}
+            onChange={(e) => set('description', e.target.value)}
+            readOnly={ro}
+          />
+        </label>
+        {error && (
+          <p className="form-error full" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="form-actions full">
+          {canEdit && (
+            <button
+              type="button"
+              className="button ghost danger"
+              disabled={busy}
+              onClick={async () => {
+                // Sem confirmação: a exclusão é recuperável e o aviso oferece "Desfazer".
+                try {
+                  await onDelete(item);
+                  onClose();
+                } catch (err) {
+                  setError(errorMessage(err));
+                }
+              }}
+            >
+              Excluir
+            </button>
+          )}
+          <span className="spacer" />
+          <button type="button" className="button secondary" onClick={onClose}>
+            {canEdit ? 'Cancelar' : 'Fechar'}
+          </button>
+          {canEdit && (
+            <button type="submit" className="button primary" disabled={busy || !dirty}>
+              {busy ? 'Salvando…' : 'Salvar'}
+            </button>
+          )}
+        </div>
+      </form>
+    </Modal>
+  );
+}
