@@ -33,14 +33,15 @@ export async function authRoutes(app: FastifyInstance) {
     { config: { rateLimit: { max: app.config.loginRateLimitPerMinute, timeWindow: '1 minute' } } },
     async (request, reply) => {
       const input = loginSchema.parse(request.body);
-      // Conta só falhas, por conta e origem: quem erra a senha de outra pessoa a partir de
-      // outro IP não bloqueia o login legítimo dela.
-      const throttleKey = `${input.email}|${request.ip}`;
-      if (perAccount.isBlocked(throttleKey)) {
+      // Limites por conta: por origem e global (ver LoginThrottle).
+      const blocked = perAccount.check(input.email, request.ip);
+      if (blocked) {
         throw new AppError(
           429,
           'rate_limited',
-          'Muitas tentativas para esta conta. Aguarde um minuto.',
+          blocked === 'origin'
+            ? 'Muitas tentativas para esta conta. Aguarde um minuto.'
+            : 'Muitas tentativas para esta conta. Aguarde alguns minutos e tente de novo.',
         );
       }
       const { rows } = await app.db.query<UserRow & { password_hash: string }>(
@@ -53,10 +54,10 @@ export async function authRoutes(app: FastifyInstance) {
         input.password,
       );
       if (!user || !ok) {
-        perAccount.recordFailure(throttleKey);
+        perAccount.recordFailure(input.email, request.ip);
         throw unauthorized('E-mail ou senha incorretos');
       }
-      perAccount.reset(throttleKey);
+      perAccount.recordSuccess(input.email, request.ip);
       const accessToken = await startSession(app, reply, user.id);
       return { accessToken, user: userSummary(user) };
     },

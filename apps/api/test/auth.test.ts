@@ -188,3 +188,45 @@ describe('limite por conta não vira bloqueio da pessoa legítima', () => {
     }
   });
 });
+
+describe('ataque distribuído contra uma conta', () => {
+  it('barra falhas espalhadas por muitos IPs, mas não o IP conhecido da dona da conta', async () => {
+    const pool = createPool(testDatabaseUrl());
+    const app = await buildApp({
+      pool,
+      logger: false,
+      config: { loginRateLimitPerMinute: 3, trustProxyHops: 1 },
+    });
+    await app.ready();
+    const login = (ip: string, email: string, password: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        headers: { 'x-forwarded-for': ip },
+        payload: { email, password },
+      });
+    try {
+      const reg = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        payload: {
+          name: 'Dona',
+          email: `dona-${Date.now()}@teste.test`,
+          password: 'senha-certa-123',
+        },
+      });
+      const email = reg.json().user.email as string;
+      expect((await login('198.51.100.7', email, 'senha-certa-123')).statusCode).toBe(200);
+
+      // Teto global = 5 × 3 = 15 falhas, cada uma de um IP diferente.
+      for (let i = 1; i <= 15; i++) {
+        expect((await login(`203.0.113.${i}`, email, 'chute')).statusCode).toBe(401);
+      }
+      expect((await login('203.0.113.200', email, 'senha-certa-123')).statusCode).toBe(429);
+      expect((await login('198.51.100.7', email, 'senha-certa-123')).statusCode).toBe(200);
+    } finally {
+      await app.close();
+      await pool.end();
+    }
+  });
+});
