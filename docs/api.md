@@ -15,8 +15,10 @@ Base: `/api/v1`. Corpo e respostas em JSON. Rotas autenticadas exigem
 | 401    | `unauthorized`                                                                 |
 | 403    | `forbidden` (tem vínculo, mas o papel não basta)               |
 | 404    | `not_found` (também quando não há vínculo com o recurso)                       |
-| 409    | `version_conflict` (`details.current` traz o item atual), `email_taken`, `slug_taken`, `project_key_taken`, `already_member`, `last_admin` |
-| 422    | `wip_limit_reached`, `assignee_not_member`, `not_org_member`, `invalid_column`, `invalid_swimlane`, `column_not_split` |
+| 409    | `version_conflict` (`details.current` traz o item atual), `email_taken`, `slug_taken`, `project_key_taken`, `already_member`, `last_admin`, `link_exists`, `already_has_parent` |
+| 422    | `wip_limit_reached`, `assignee_not_member`, `not_org_member`, `invalid_column`, `invalid_swimlane`, `column_not_split`, `self_link`, `invalid_link_target`, `parent_cycle`, `mention_not_member`, `invalid_board`, `same_board`, `board_archived` |
+| 413    | `file_too_large` (anexo acima de 60 MB)                                        |
+| 415    | `unsupported_file_type` (tipo fora da lista permitida)                         |
 | 429    | `rate_limited`                                                                 |
 
 ## Paginação
@@ -84,3 +86,26 @@ respondem `{ "data": [...], "nextCursor": "…" | null }`.
 | POST   | `/items/:id/restore`    | member       | desfaz a exclusão                                           |
 
 Todas as alterações de item devolvem o item com a nova `version`.
+
+## Detalhe do item
+
+| Método | Rota                              | Papel mínimo | Corpo / observação |
+| ------ | --------------------------------- | ------------ | ------------------ |
+| POST   | `/items/:id/transfer`             | member       | `{boardId, version}`; vai para a primeira coluna e a raia padrão do quadro de destino, no fim. Mantém chave, histórico, comentários, anexos e vínculos |
+| GET    | `/projects/:id/search?q&limit`    | viewer       | Busca por número (`12`, `KB-12`) ou título; até 50 resultados |
+| GET    | `/items/:id/comments`             | viewer       | |
+| POST   | `/items/:id/comments`             | member       | `{body, mentions?: uuid[]}`; menções só de membros do projeto |
+| GET    | `/items/:id/checklist`            | viewer       | |
+| POST   | `/items/:id/checklist`            | member       | `{text}`; entra no fim |
+| PATCH  | `/checklist/:id`                  | member       | `{text?, done?, index?}` |
+| DELETE | `/checklist/:id`                  | member       | |
+| GET    | `/items/:id/links`                | viewer       | Cada vínculo vem com a relação vista do item pedido (`blocks` ↔ `blocked_by` etc.) |
+| POST   | `/items/:id/links`                | member       | `{relation, targetId}`; relações: `parent`, `child`, `related`, `blocks`, `blocked_by`, `duplicates`, `duplicated_by` |
+| DELETE | `/links/:id`                      | member       | |
+| GET    | `/items/:id/attachments`          | viewer       | |
+| POST   | `/items/:id/attachments`          | member       | `multipart/form-data` com um arquivo; até 60 MB |
+| GET    | `/attachments/:id/download`       | viewer       | Sempre como download; `?inline=1` exibe só imagens PNG, JPEG, GIF e WebP |
+| DELETE | `/attachments/:id`                | member       | Só o autor ou um admin do projeto |
+| GET    | `/items/:id/history?limit&cursor` | viewer       | Mais recente primeiro; `{data, nextCursor}` |
+
+Vínculos, comentários, checklist e anexos também geram entradas no histórico do item.
