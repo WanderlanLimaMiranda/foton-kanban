@@ -1,0 +1,296 @@
+import type { Board, BoardColumn, Swimlane, WorkItem } from '@foton/shared';
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCorners,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { CardView, SortableCard } from './Card';
+import { QuickCreate } from './QuickCreate';
+import { buildCells, cellId, columnCount, parseCellId, wipStatus, type Cell } from './model';
+
+interface Props {
+  board: Board;
+  canEdit: boolean;
+  onMove: (item: WorkItem, target: Cell, index: number) => void;
+  onCreate: (title: string) => Promise<unknown>;
+  onOpen: (item: WorkItem) => void;
+}
+
+function findCell(cells: Record<string, string[]>, id: string): string | undefined {
+  if (id in cells) return id;
+  return Object.keys(cells).find((key) => cells[key]!.includes(id));
+}
+
+function CellZone({
+  id,
+  itemIds,
+  items,
+  column,
+  canEdit,
+  invalid,
+  label,
+  onOpen,
+  children,
+}: {
+  id: string;
+  itemIds: string[];
+  items: Map<string, WorkItem>;
+  column: BoardColumn;
+  canEdit: boolean;
+  invalid: boolean;
+  label?: string;
+  onOpen: (item: WorkItem) => void;
+  children?: ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id, data: { cellId: id } });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`cell${isOver ? (invalid ? ' drop-invalid' : ' drop-target') : ''}`}
+      aria-label={label}
+    >
+      {label && <div className="subarea-label">{label}</div>}
+      {children}
+      <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
+        {itemIds.map((itemId) => {
+          const item = items.get(itemId);
+          return item ? (
+            <SortableCard
+              key={itemId}
+              item={item}
+              column={column}
+              cellId={id}
+              canEdit={canEdit}
+              onOpen={onOpen}
+            />
+          ) : null;
+        })}
+      </SortableContext>
+    </div>
+  );
+}
+
+export function BoardGrid({ board, canEdit, onMove, onCreate, onOpen }: Props) {
+  const baseCells = useMemo(() => buildCells(board), [board]);
+  const [dragCells, setDragCells] = useState<Record<string, string[]> | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const origin = useRef<{ cell: string; index: number } | null>(null);
+  const justDragged = useRef(false);
+  const cells = dragCells ?? baseCells;
+  const items = useMemo(() => new Map(board.items.map((i) => [i.id, i])), [board.items]);
+  const columnsById = useMemo(() => new Map(board.columns.map((c) => [c.id, c])), [board.columns]);
+  const firstColumn = board.columns[0];
+  const defaultLane = board.swimlanes.find((l) => l.isDefault) ?? board.swimlanes[0];
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
+    }),
+  );
+
+  /** Coluna com WIP rígido cheia não aceita entrada (o servidor também recusa). */
+  const isBlockedTarget = (target: string): boolean => {
+    if (!origin.current) return false;
+    const { columnId } = parseCellId(target);
+    const fromColumn = parseCellId(origin.current.cell).columnId;
+    const column = columnsById.get(columnId);
+    if (!column || columnId === fromColumn || !column.wipHard || column.wipLimit === null)
+      return false;
+    return columnCount(board, columnId) >= column.wipLimit;
+  };
+
+  const onDragStart = ({ active }: DragStartEvent) => {
+    const id = String(active.id);
+    const cell = findCell(baseCells, id);
+    if (!cell) return;
+    origin.current = { cell, index: baseCells[cell]!.indexOf(id) };
+    setActiveId(id);
+    setDragCells(structuredClone(baseCells));
+  };
+
+  const onDragOver = ({ active, over }: DragOverEvent) => {
+    if (!over || !dragCells) return;
+    const id = String(active.id);
+    const from = findCell(dragCells, id);
+    const to =
+      (over.data.current?.cellId as string | undefined) ?? findCell(dragCells, String(over.id));
+    if (!from || !to || from === to) return;
+    setDragCells((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, [from]: prev[from]!.filter((x) => x !== id) };
+      const target = [...(prev[to] ?? [])];
+      const overIndex = target.indexOf(String(over.id));
+      target.splice(overIndex >= 0 ? overIndex : target.length, 0, id);
+      next[to] = target;
+      return next;
+    });
+  };
+
+  const finish = () => {
+    setDragCells(null);
+    setActiveId(null);
+    origin.current = null;
+    justDragged.current = true;
+    setTimeout(() => (justDragged.current = false), 0);
+  };
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    const id = String(active.id);
+    const start = origin.current;
+    const current = dragCells;
+    if (!over || !current || !start) return finish();
+    const to = findCell(current, id);
+    if (!to) return finish();
+    let list = current[to]!;
+    const overIndex = list.indexOf(String(over.id));
+    if (overIndex >= 0 && String(over.id) !== id)
+      list = arrayMove(list, list.indexOf(id), overIndex);
+    const index = list.indexOf(id);
+    const item = items.get(id);
+    finish();
+    if (!item || (to === start.cell && index === start.index)) return;
+    onMove(item, parseCellId(to), index);
+  };
+
+  const open = (item: WorkItem) => {
+    if (!justDragged.current) onOpen(item);
+  };
+
+  const activeItem = activeId ? items.get(activeId) : undefined;
+  const lanes: Swimlane[] = [...board.swimlanes].sort((a, b) => a.position - b.position);
+  const showLaneHeaders = lanes.length > 1;
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCorners}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDragEnd={onDragEnd}
+      onDragCancel={finish}
+      accessibility={{
+        screenReaderInstructions: {
+          draggable:
+            'Pressione espaço para pegar o cartão, use as setas para mover e espaço para soltar. Esc cancela.',
+        },
+      }}
+    >
+      <div className="board-scroll">
+        <div
+          className={`board-grid${lanes.length === 1 ? ' single-lane' : ''}`}
+          style={{ ['--columns' as string]: board.columns.length }}
+        >
+          {board.columns.map((col) => {
+            const status = wipStatus(board, col);
+            const count = columnCount(board, col.id);
+            return (
+              <div
+                key={col.id}
+                className={`column-header wip-${status}`}
+                title={col.wipPolicy ?? undefined}
+              >
+                <span className="column-name">{col.name}</span>
+                <span
+                  className="column-count"
+                  aria-label={
+                    col.wipLimit !== null
+                      ? `${count} de ${col.wipLimit} itens${status === 'over' ? ', acima do limite' : ''}`
+                      : `${count} itens`
+                  }
+                >
+                  {col.wipLimit !== null ? `${count}/${col.wipLimit}` : count}
+                  {col.wipHard && <span title="Limite rígido"> 🔒</span>}
+                </span>
+                {status === 'over' && <span className="wip-warning">Acima do limite de WIP</span>}
+              </div>
+            );
+          })}
+
+          {lanes.map((lane) => (
+            <div
+              key={lane.id}
+              className={`lane lane-${lane.kind}`}
+              role="group"
+              aria-label={`Raia ${lane.name}`}
+            >
+              {showLaneHeaders && (
+                <div className="lane-header">
+                  {lane.kind === 'expedite' && <span aria-hidden="true">⚡ </span>}
+                  {lane.name}
+                </div>
+              )}
+              {board.columns.map((col) => {
+                const doing = cellId({
+                  columnId: col.id,
+                  swimlaneId: lane.id,
+                  isColumnDone: false,
+                });
+                const done = cellId({ columnId: col.id, swimlaneId: lane.id, isColumnDone: true });
+                const isQuickCreateCell =
+                  canEdit && col.id === firstColumn?.id && lane.id === defaultLane?.id;
+                return (
+                  <div key={col.id} className={`lane-column wip-${wipStatus(board, col)}`}>
+                    <CellZone
+                      id={doing}
+                      itemIds={cells[doing] ?? []}
+                      items={items}
+                      column={col}
+                      canEdit={canEdit}
+                      invalid={isBlockedTarget(doing)}
+                      label={col.isSplit ? 'Fazendo' : undefined}
+                      onOpen={open}
+                    >
+                      {isQuickCreateCell && <QuickCreate onCreate={onCreate} />}
+                      {isQuickCreateCell && board.items.length === 0 && (
+                        <p className="first-use">
+                          Quadro vazio. Crie o primeiro item aqui; depois arraste os cartões pelas
+                          colunas conforme o trabalho avança.
+                        </p>
+                      )}
+                    </CellZone>
+                    {col.isSplit && (
+                      <CellZone
+                        id={done}
+                        itemIds={cells[done] ?? []}
+                        items={items}
+                        column={col}
+                        canEdit={canEdit}
+                        invalid={isBlockedTarget(done)}
+                        label="Feito"
+                        onOpen={open}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+      <DragOverlay dropAnimation={null}>
+        {activeItem ? (
+          <CardView item={activeItem} column={columnsById.get(activeItem.columnId)} overlay />
+        ) : null}
+      </DragOverlay>
+    </DndContext>
+  );
+}
