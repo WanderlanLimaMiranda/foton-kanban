@@ -36,7 +36,8 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   );
 }
 
-const AVATAR_COLORS = ['#1f5fae', '#13a8c9', '#0b2a4a', '#2e7d6b', '#7a4fb5', '#b5562e', '#3c6e9f'];
+// Paleta de áreas do tema Fóton (contraste suficiente com texto branco).
+const AVATAR_COLORS = ['#ba1218', '#2563a8', '#0f766e', '#7c3aed', '#c2410c', '#b7791f', '#57534e'];
 
 export function Avatar({ user, size = 24 }: { user: UserSummary; size?: number }) {
   const initials = user.name

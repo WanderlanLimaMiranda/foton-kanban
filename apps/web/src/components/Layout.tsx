@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, useMe } from '../auth/AuthContext';
+import { Brand } from './Brand';
+import { ThemeToggle } from './ThemeToggle';
 import { Avatar } from './ui';
 
 export interface Crumb {
@@ -24,8 +26,7 @@ export function Layout({
     <div className={`app${full ? ' app-full' : ''}`}>
       <header className="topbar">
         <Link to="/" className="brand" aria-label="Início">
-          <img src="/favicon.svg" alt="" width={24} height={24} />
-          <span>Foton Kanban</span>
+          <Brand />
         </Link>
         <nav aria-label="Trilha" className="crumbs">
           {crumbs.map((c, i) => (
@@ -36,6 +37,7 @@ export function Layout({
           ))}
         </nav>
         <div className="topbar-user">
+          <ThemeToggle />
           <Avatar user={me} size={28} />
           <span className="topbar-name">{me.name}</span>
           <button
