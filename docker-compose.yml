@@ -1,4 +1,4 @@
-name: foton-kanban
+name: foton-kanban-board
 
 services:
   db:
