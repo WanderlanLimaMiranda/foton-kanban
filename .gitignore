@@ -22,3 +22,6 @@ npm-debug.log*
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Anexos enviados em desenvolvimento
+/uploads/

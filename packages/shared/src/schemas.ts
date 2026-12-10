@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ORG_ROLES, PROJECT_ROLES, WORK_ITEM_TYPES } from './domain';
+import { LINK_RELATIONS, ORG_ROLES, PROJECT_ROLES, WORK_ITEM_TYPES } from './domain';
 
 const id = z.string().uuid();
 const trimmed = (max: number) => z.string().trim().min(1).max(max);
@@ -105,3 +105,38 @@ export const moveItemSchema = z.object({
   index: z.number().int().min(0),
 });
 export type MoveItemInput = z.infer<typeof moveItemSchema>;
+
+export const createCommentSchema = z.object({
+  body: z.string().trim().min(1).max(20_000),
+  mentions: z.array(id).max(50).default([]),
+});
+export type CreateCommentInput = z.infer<typeof createCommentSchema>;
+
+export const createChecklistItemSchema = z.object({ text: trimmed(500) });
+
+export const updateChecklistItemSchema = z
+  .object({
+    text: trimmed(500),
+    done: z.boolean(),
+    /** Nova posição na lista (índice), para reordenar. */
+    index: z.number().int().min(0),
+  })
+  .partial();
+export type UpdateChecklistItemInput = z.infer<typeof updateChecklistItemSchema>;
+
+export const createLinkSchema = z.object({
+  relation: z.enum(LINK_RELATIONS),
+  targetId: id,
+});
+export type CreateLinkInput = z.infer<typeof createLinkSchema>;
+
+export const transferItemSchema = z.object({
+  boardId: id,
+  version: z.number().int().min(1),
+});
+export type TransferItemInput = z.infer<typeof transferItemSchema>;
+
+export const searchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(200),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});

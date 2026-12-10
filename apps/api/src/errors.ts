@@ -66,6 +66,21 @@ const CONSTRAINT_MESSAGES: Record<string, { status: number; code: string; messag
     code: 'invalid_swimlane',
     message: 'A raia não pertence ao quadro do item',
   },
+  work_item_links_source_id_target_id_type_key: {
+    status: 409,
+    code: 'link_exists',
+    message: 'Esse vínculo já existe',
+  },
+  work_item_links_one_parent_idx: {
+    status: 409,
+    code: 'already_has_parent',
+    message: 'O item já tem um pai. Remova o vínculo atual antes de definir outro.',
+  },
+  work_item_links_parent_cycle: {
+    status: 422,
+    code: 'parent_cycle',
+    message: 'Esse vínculo de pai formaria um ciclo',
+  },
   work_items_column_done_requires_split: {
     status: 422,
     code: 'column_not_split',

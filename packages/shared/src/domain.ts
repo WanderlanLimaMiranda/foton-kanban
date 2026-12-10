@@ -145,3 +145,117 @@ export interface ApiErrorBody {
     details?: unknown;
   };
 }
+
+/**
+ * Relação de um vínculo vista a partir de um item. No banco cada vínculo tem uma só direção;
+ * a leitura deriva o inverso (pai ↔ filho, bloqueia ↔ é bloqueado por, duplica ↔ é duplicado por).
+ */
+export const LINK_RELATIONS = [
+  'parent',
+  'child',
+  'related',
+  'blocks',
+  'blocked_by',
+  'duplicates',
+  'duplicated_by',
+] as const;
+export type LinkRelation = (typeof LINK_RELATIONS)[number];
+
+export const LINK_RELATION_LABELS: Record<LinkRelation, string> = {
+  parent: 'Pai',
+  child: 'Filho',
+  related: 'Relacionado',
+  blocks: 'Bloqueia',
+  blocked_by: 'É bloqueado por',
+  duplicates: 'Duplica',
+  duplicated_by: 'É duplicado por',
+};
+
+/** Resumo de um item para listas e referências (vínculos, busca). */
+export interface WorkItemRef {
+  id: string;
+  key: string;
+  title: string;
+  type: WorkItemType;
+  boardId: string;
+  boardName: string;
+  columnName: string;
+  state: ColumnState;
+}
+
+export interface WorkItemLink {
+  id: string;
+  relation: LinkRelation;
+  item: WorkItemRef;
+  createdAt: string;
+}
+
+export interface Comment {
+  id: string;
+  itemId: string;
+  author: UserSummary;
+  body: string;
+  mentions: UserSummary[];
+  createdAt: string;
+}
+
+export interface Attachment {
+  id: string;
+  itemId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  author: UserSummary;
+  createdAt: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  itemId: string;
+  text: string;
+  done: boolean;
+  position: number;
+}
+
+export interface ActivityEntry {
+  id: number;
+  actor: UserSummary | null;
+  field: string;
+  oldValue: unknown;
+  newValue: unknown;
+  createdAt: string;
+}
+
+/** Limite de tamanho por anexo: 60 MB. */
+export const MAX_ATTACHMENT_BYTES = 60 * 1024 * 1024;
+
+/**
+ * Tipos de arquivo aceitos como anexo. Imagens raster podem ser exibidas no navegador;
+ * todo o resto é sempre baixado, nunca aberto inline.
+ */
+export const ATTACHMENT_MIME_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+  'text/csv',
+  'text/markdown',
+  'application/json',
+  'application/xml',
+  'text/xml',
+  'application/zip',
+  'application/x-zip-compressed',
+  'application/gzip',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+] as const;
+
+export const INLINE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;

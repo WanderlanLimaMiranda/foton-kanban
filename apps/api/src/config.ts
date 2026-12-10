@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+
 export interface Config {
   host: string;
   port: number;
@@ -11,6 +13,8 @@ export interface Config {
   /** Número de proxies confiáveis à frente da API (0 = acesso direto). */
   trustProxyHops: number;
   logLevel: string;
+  /** Pasta dos anexos. Nunca é servida como estática: o download passa por rota autenticada. */
+  uploadDir: string;
 }
 
 const DEV_SECRET = 'dev-only-secret-change-me-dev-only-secret';
@@ -38,6 +42,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     loginRateLimitPerMinute: Number(env.LOGIN_RATE_LIMIT_PER_MINUTE ?? 10),
     trustProxyHops: Number(env.TRUST_PROXY_HOPS ?? 0),
     logLevel: env.LOG_LEVEL ?? 'info',
+    uploadDir: env.UPLOAD_DIR ?? resolve(process.cwd(), '../../uploads'),
     ...overrides,
     jwtSecret,
   };
