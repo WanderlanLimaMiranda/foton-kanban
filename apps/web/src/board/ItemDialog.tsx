@@ -7,6 +7,12 @@ import {
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
 import { Modal, errorMessage } from '../components/ui';
+import { Attachments } from './detail/Attachments';
+import { Checklist } from './detail/Checklist';
+import { Comments } from './detail/Comments';
+import { History } from './detail/History';
+import { Links } from './detail/Links';
+import { Markdown } from './detail/Markdown';
 import { PRIORITY_LABELS, TYPE_LABELS } from './model';
 
 interface Props {
@@ -14,6 +20,11 @@ interface Props {
   columns: BoardColumn[];
   members: ProjectMember[];
   canEdit: boolean;
+  /** Admin do projeto: remove anexos de outras pessoas. */
+  canModerate: boolean;
+  myId: string | undefined;
+  /** Abre a escolha do quadro de destino; ausente quando não há para onde transferir. */
+  onTransfer?: () => void;
   onClose: () => void;
   onSave: (item: WorkItem, changes: Record<string, unknown>) => Promise<WorkItem>;
   onDelete: (item: WorkItem) => Promise<void>;
@@ -64,8 +75,22 @@ function diff(item: WorkItem, f: Form): Record<string, unknown> {
   return out;
 }
 
-export function ItemDialog({ item, columns, members, canEdit, onClose, onSave, onDelete }: Props) {
+export function ItemDialog({
+  item,
+  columns,
+  members,
+  canEdit,
+  canModerate,
+  myId,
+  onTransfer,
+  onClose,
+  onSave,
+  onDelete,
+}: Props) {
   const [form, setForm] = useState<Form>(() => toForm(item));
+  const [preview, setPreview] = useState(Boolean(item.description));
+  const [tab, setTab] = useState<'comments' | 'history'>('comments');
+  const [saved, setSaved] = useState(false);
   const [base, setBase] = useState(item);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,7 +111,7 @@ export function ItemDialog({ item, columns, members, canEdit, onClose, onSave, o
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!dirty) return onClose();
+    if (!dirty) return;
     if ('estimate' in changes && Number.isNaN(changes.estimate)) {
       setError('A estimativa precisa ser um número.');
       return;
@@ -94,8 +119,12 @@ export function ItemDialog({ item, columns, members, canEdit, onClose, onSave, o
     setBusy(true);
     setError(null);
     try {
-      await onSave(base, changes);
-      onClose();
+      const updated = await onSave(base, changes);
+      // O painel continua aberto: a base passa a ser a versão salva.
+      setBase(updated);
+      setForm(toForm(updated));
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'version_conflict') {
         const current = (err.details as { current?: WorkItem }).current;
@@ -116,7 +145,18 @@ export function ItemDialog({ item, columns, members, canEdit, onClose, onSave, o
 
   const ro = !canEdit;
   return (
-    <Modal title={`${item.key} · ${TYPE_LABELS[form.type]}`} onClose={onClose} wide>
+    <Modal
+      title={`${item.key} · ${TYPE_LABELS[form.type]}`}
+      onClose={onClose}
+      drawer
+      actions={
+        canEdit && onTransfer ? (
+          <button type="button" className="button ghost small" onClick={onTransfer}>
+            Transferir…
+          </button>
+        ) : undefined
+      }
+    >
       <form className="item-form" onSubmit={submit}>
         <label className="full">
           Título
@@ -224,15 +264,46 @@ export function ItemDialog({ item, columns, members, canEdit, onClose, onSave, o
             />
           </label>
         )}
-        <label className="full">
-          Descrição (Markdown)
-          <textarea
-            rows={6}
-            value={form.description}
-            onChange={(e) => set('description', e.target.value)}
-            readOnly={ro}
-          />
-        </label>
+        <div className="full description-field">
+          <div className="description-head">
+            <span className="field-label" id={`desc-${item.id}`}>
+              Descrição
+            </span>
+            {canEdit && (
+              <div className="segmented" role="group" aria-label="Modo da descrição">
+                <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
+                  Editar
+                </button>
+                <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
+                  Visualizar
+                </button>
+              </div>
+            )}
+          </div>
+          {preview || ro ? (
+            form.description.trim() ? (
+              <div
+                className="description-preview"
+                aria-labelledby={`desc-${item.id}`}
+                onDoubleClick={() => canEdit && setPreview(false)}
+              >
+                <Markdown source={form.description} />
+              </div>
+            ) : (
+              <p className="muted description-preview">
+                Sem descrição.{canEdit && ' Clique em Editar para escrever (aceita Markdown).'}
+              </p>
+            )
+          ) : (
+            <textarea
+              rows={8}
+              value={form.description}
+              aria-labelledby={`desc-${item.id}`}
+              placeholder="Markdown: **negrito**, listas, `código`, [links](https://…), tabelas."
+              onChange={(e) => set('description', e.target.value)}
+            />
+          )}
+        </div>
         {error && (
           <p className="form-error full" role="alert">
             {error}
@@ -258,9 +329,23 @@ export function ItemDialog({ item, columns, members, canEdit, onClose, onSave, o
             </button>
           )}
           <span className="spacer" />
-          <button type="button" className="button secondary" onClick={onClose}>
-            {canEdit ? 'Cancelar' : 'Fechar'}
-          </button>
+          {saved && !dirty && (
+            <span className="saved-hint" role="status">
+              Salvo
+            </span>
+          )}
+          {canEdit && dirty && (
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => {
+                setForm(toForm(base));
+                setError(null);
+              }}
+            >
+              Descartar
+            </button>
+          )}
           {canEdit && (
             <button type="submit" className="button primary" disabled={busy || !dirty}>
               {busy ? 'Salvando…' : 'Salvar'}
@@ -268,6 +353,52 @@ export function ItemDialog({ item, columns, members, canEdit, onClose, onSave, o
           )}
         </div>
       </form>
+
+      <Checklist itemId={item.id} boardId={item.boardId} canEdit={canEdit} />
+      <Links itemId={item.id} boardId={item.boardId} projectId={item.projectId} canEdit={canEdit} />
+      <Attachments
+        itemId={item.id}
+        boardId={item.boardId}
+        canEdit={canEdit}
+        canModerate={canModerate}
+        myId={myId}
+      />
+
+      <section className="detail-section">
+        <div className="tabs" role="tablist" aria-label="Atividade do item">
+          <button
+            type="button"
+            role="tab"
+            id={`tab-comments-${item.id}`}
+            aria-selected={tab === 'comments'}
+            aria-controls={`panel-activity-${item.id}`}
+            onClick={() => setTab('comments')}
+          >
+            Comentários{item.commentCount > 0 ? ` (${item.commentCount})` : ''}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id={`tab-history-${item.id}`}
+            aria-selected={tab === 'history'}
+            aria-controls={`panel-activity-${item.id}`}
+            onClick={() => setTab('history')}
+          >
+            Histórico
+          </button>
+        </div>
+        <div
+          role="tabpanel"
+          id={`panel-activity-${item.id}`}
+          aria-labelledby={`tab-${tab}-${item.id}`}
+        >
+          {tab === 'comments' ? (
+            <Comments itemId={item.id} boardId={item.boardId} canEdit={canEdit} members={members} />
+          ) : (
+            <History itemId={item.id} />
+          )}
+        </div>
+      </section>
     </Modal>
   );
 }

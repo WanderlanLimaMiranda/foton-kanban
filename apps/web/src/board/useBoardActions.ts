@@ -1,4 +1,4 @@
-import type { Board, WorkItem } from '@foton/shared';
+import type { Board, BoardSummary, WorkItem } from '@foton/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { ApiError, api } from '../api/client';
@@ -46,6 +46,7 @@ export function useBoardActions(boardId: string) {
       } finally {
         // Posições de vizinhos podem ter sido rebalanceadas no servidor.
         void queryClient.invalidateQueries({ queryKey: key });
+        void queryClient.invalidateQueries({ queryKey: keys.item(item.id) });
       }
     },
     [handleConflict, key, queryClient],
@@ -72,6 +73,7 @@ export function useBoardActions(boardId: string) {
           body: { version: item.version, ...changes },
         });
         queryClient.setQueryData<Board>(key, (b) => (b ? replaceItem(b, updated) : b));
+        void queryClient.invalidateQueries({ queryKey: keys.item(item.id) });
         return updated;
       } catch (err) {
         handleConflict(err, snapshot);
@@ -102,5 +104,31 @@ export function useBoardActions(boardId: string) {
     [key, queryClient, toast],
   );
 
-  return { moveItem, createItem, updateItem, deleteItem };
+  /**
+   * Transfere para outro quadro do mesmo projeto. O cartão sai deste quadro na hora; o quadro de
+   * destino é recarregado quando for aberto.
+   */
+  const transferItem = useCallback(
+    async (item: WorkItem, target: BoardSummary) => {
+      const snapshot = queryClient.getQueryData<Board>(key);
+      try {
+        const moved = await api<WorkItem>(`/items/${item.id}/transfer`, {
+          method: 'POST',
+          body: { boardId: target.id, version: item.version },
+        });
+        queryClient.setQueryData<Board>(key, (b) =>
+          b ? { ...b, items: b.items.filter((i) => i.id !== item.id) } : b,
+        );
+        void queryClient.invalidateQueries({ queryKey: keys.board(target.id) });
+        void queryClient.invalidateQueries({ queryKey: keys.item(item.id) });
+        return moved;
+      } catch (err) {
+        handleConflict(err, snapshot);
+        throw err;
+      }
+    },
+    [handleConflict, key, queryClient],
+  );
+
+  return { moveItem, createItem, updateItem, deleteItem, transferItem };
 }
