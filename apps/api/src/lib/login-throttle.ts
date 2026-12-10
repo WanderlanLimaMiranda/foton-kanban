@@ -1,33 +1,40 @@
 /**
- * Limite de tentativas de login por conta (e-mail), complementar ao limite por IP:
- * trocar de IP não ajuda a adivinhar a senha de uma mesma pessoa.
+ * Limite de falhas de login por conta e origem (e-mail + IP), complementar ao limite por IP.
+ * Só falhas contam, e um login certo zera a contagem: assim ninguém consegue bloquear a conta
+ * de outra pessoa errando a senha de propósito a partir de outro endereço.
  * Janela deslizante em memória; numa implantação com várias réplicas, mover para o Postgres.
  */
 export class LoginThrottle {
-  private readonly attempts = new Map<string, number[]>();
+  private readonly failures = new Map<string, number[]>();
 
   constructor(
-    private readonly maxAttempts: number,
+    private readonly maxFailures: number,
     private readonly windowMs = 60_000,
   ) {}
 
-  /** Registra uma tentativa e diz se ela ainda cabe no limite. */
-  hit(key: string, now = Date.now()): boolean {
-    const recent = (this.attempts.get(key) ?? []).filter((t) => now - t < this.windowMs);
-    recent.push(now);
-    this.attempts.set(key, recent);
-    if (this.attempts.size > 10_000) this.prune(now);
-    return recent.length <= this.maxAttempts;
+  private recent(key: string, now: number): number[] {
+    return (this.failures.get(key) ?? []).filter((t) => now - t < this.windowMs);
   }
 
-  /** Login bem-sucedido zera as tentativas da conta. */
+  /** Verdadeiro quando a chave já atingiu o máximo de falhas na janela. */
+  isBlocked(key: string, now = Date.now()): boolean {
+    return this.recent(key, now).length >= this.maxFailures;
+  }
+
+  recordFailure(key: string, now = Date.now()): void {
+    const recent = this.recent(key, now);
+    recent.push(now);
+    this.failures.set(key, recent);
+    if (this.failures.size > 10_000) this.prune(now);
+  }
+
   reset(key: string): void {
-    this.attempts.delete(key);
+    this.failures.delete(key);
   }
 
   private prune(now: number): void {
-    for (const [key, times] of this.attempts) {
-      if (times.every((t) => now - t >= this.windowMs)) this.attempts.delete(key);
+    for (const [key, times] of this.failures) {
+      if (times.every((t) => now - t >= this.windowMs)) this.failures.delete(key);
     }
   }
 }

@@ -5,10 +5,11 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-kanban}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kanban}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Rode npm run setup para criar o .env}
       POSTGRES_DB: ${POSTGRES_DB:-kanban}
     ports:
-      - '${DB_PORT:-5433}:5432'
+      # Só na máquina local: a API usa a rede interna; a porta serve aos testes e ao dev.
+      - '127.0.0.1:${DB_PORT:-5433}:5432'
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./infra/db/init:/docker-entrypoint-initdb.d:ro
@@ -26,8 +27,8 @@ services:
       dockerfile: apps/api/Dockerfile
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgres://${POSTGRES_USER:-kanban}:${POSTGRES_PASSWORD:-kanban}@db:5432/${POSTGRES_DB:-kanban}
-      JWT_SECRET: ${JWT_SECRET:-troque-este-segredo-por-um-valor-aleatorio-longo}
+      DATABASE_URL: postgres://${POSTGRES_USER:-kanban}:${POSTGRES_PASSWORD:?Rode npm run setup para criar o .env}@db:5432/${POSTGRES_DB:-kanban}
+      JWT_SECRET: ${JWT_SECRET:?Rode npm run setup para criar o .env}
       ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
       REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}

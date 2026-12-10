@@ -137,3 +137,54 @@ describe('limite de login resistente a IP forjado', () => {
     }
   });
 });
+
+describe('limite por conta não vira bloqueio da pessoa legítima', () => {
+  it('falhas vindas de outro IP não impedem o login correto', async () => {
+    const pool = createPool(testDatabaseUrl());
+    // Atrás de um proxy: o IP do cliente vem do X-Forwarded-For acrescentado pelo proxy.
+    const app = await buildApp({
+      pool,
+      logger: false,
+      config: { loginRateLimitPerMinute: 3, trustProxyHops: 1 },
+    });
+    await app.ready();
+    try {
+      const victim = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        payload: {
+          name: 'Vítima',
+          email: `vitima-${Date.now()}@teste.test`,
+          password: 'senha-certa-123',
+        },
+      });
+      const email = victim.json().user.email as string;
+      for (let i = 0; i < 4; i++) {
+        await app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/login',
+          headers: { 'x-forwarded-for': '203.0.113.9' },
+          payload: { email, password: 'chute' },
+        });
+      }
+      const attacker = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        headers: { 'x-forwarded-for': '203.0.113.9' },
+        payload: { email, password: 'senha-certa-123' },
+      });
+      expect(attacker.statusCode).toBe(429);
+
+      const legit = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        headers: { 'x-forwarded-for': '198.51.100.7' },
+        payload: { email, password: 'senha-certa-123' },
+      });
+      expect(legit.statusCode).toBe(200);
+    } finally {
+      await app.close();
+      await pool.end();
+    }
+  });
+});
