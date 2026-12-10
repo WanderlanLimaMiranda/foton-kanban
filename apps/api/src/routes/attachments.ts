@@ -67,9 +67,9 @@ function cleanFileName(raw: string): string {
   // Navegadores codificam aspas e quebras de linha do nome no multipart (padrão WHATWG);
   // aspas e quebras são descartadas de qualquer forma.
   const name = raw.replace(/%22|%0D|%0A/gi, '');
-  // eslint-disable-next-line no-control-regex
-  const cleaned = basename(name.replace(/\\/g, '/'))
-    .replace(/[\u0000-\u001f\u007f"]/g, '')
+  const cleaned = [...basename(name.replace(/\\/g, '/'))]
+    .filter((ch) => ch !== '"' && ch.charCodeAt(0) > 0x1f && ch.charCodeAt(0) !== 0x7f)
+    .join('')
     .trim();
   return (cleaned || 'arquivo').slice(0, 255);
 }

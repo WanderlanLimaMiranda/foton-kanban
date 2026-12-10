@@ -25,3 +25,5 @@ Thumbs.db
 
 # Anexos enviados em desenvolvimento
 /uploads/
+# Cache do Vite
+.vite/
