@@ -147,7 +147,7 @@ async function checkWip(
   if (column.wip_hard) {
     throw unprocessable(
       'wip_limit_reached',
-      `A coluna "${column.name}" atingiu o limite de ${column.wip_limit} itens`,
+      `A coluna "${column.name}" atingiu o limite de ${column.wip_limit} ${column.wip_limit === 1 ? 'item' : 'itens'}`,
       { columnId: column.id, limit: column.wip_limit, count: after - 1 },
     );
   }
