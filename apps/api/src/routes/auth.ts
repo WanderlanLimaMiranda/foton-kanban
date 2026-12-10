@@ -1,0 +1,78 @@
+import { loginSchema, registerSchema, type Me, type OrgRole } from '@foton/shared';
+import type { FastifyInstance } from 'fastify';
+import { unauthorized } from '../errors';
+import { getDummyHash, hashPassword, verifyPassword } from '../lib/password';
+import { userSummary, type UserRow } from '../services/mappers';
+import {
+  REFRESH_COOKIE,
+  clearRefreshCookie,
+  endSession,
+  rotateSession,
+  startSession,
+} from '../services/tokens';
+
+export async function authRoutes(app: FastifyInstance) {
+  app.post('/auth/register', async (request, reply) => {
+    const input = registerSchema.parse(request.body);
+    const passwordHash = await hashPassword(input.password);
+    const { rows } = await app.db.query<UserRow>(
+      `INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3)
+       RETURNING id, name, email, avatar_url`,
+      [input.name, input.email, passwordHash],
+    );
+    const user = rows[0]!;
+    const accessToken = await startSession(app, reply, user.id);
+    return reply.status(201).send({ accessToken, user: userSummary(user) });
+  });
+
+  app.post(
+    '/auth/login',
+    { config: { rateLimit: { max: app.config.loginRateLimitPerMinute, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const input = loginSchema.parse(request.body);
+      const { rows } = await app.db.query<UserRow & { password_hash: string }>(
+        'SELECT id, name, email, avatar_url, password_hash FROM users WHERE email = $1',
+        [input.email],
+      );
+      const user = rows[0];
+      const ok = await verifyPassword(
+        user?.password_hash ?? (await getDummyHash()),
+        input.password,
+      );
+      if (!user || !ok) throw unauthorized('E-mail ou senha incorretos');
+      const accessToken = await startSession(app, reply, user.id);
+      return { accessToken, user: userSummary(user) };
+    },
+  );
+
+  app.post('/auth/refresh', async (request, reply) => {
+    try {
+      const { accessToken } = await rotateSession(app, reply, request.cookies[REFRESH_COOKIE]);
+      return { accessToken };
+    } catch (err) {
+      clearRefreshCookie(app, reply);
+      throw err;
+    }
+  });
+
+  app.post('/auth/logout', async (request, reply) => {
+    await endSession(app, request.cookies[REFRESH_COOKIE]);
+    clearRefreshCookie(app, reply);
+    return reply.status(204).send();
+  });
+
+  app.get('/auth/me', { onRequest: app.authenticate }, async (request): Promise<Me> => {
+    const { rows } = await app.db.query<UserRow>(
+      'SELECT id, name, email, avatar_url FROM users WHERE id = $1',
+      [request.userId],
+    );
+    if (!rows[0]) throw unauthorized();
+    const orgs = await app.db.query<{ id: string; name: string; slug: string; role: OrgRole }>(
+      `SELECT o.id, o.name, o.slug, m.role
+         FROM memberships m JOIN organizations o ON o.id = m.organization_id
+        WHERE m.user_id = $1 ORDER BY o.name`,
+      [request.userId],
+    );
+    return { ...userSummary(rows[0]), organizations: orgs.rows };
+  });
+}
