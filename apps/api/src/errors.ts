@@ -81,6 +81,21 @@ const CONSTRAINT_MESSAGES: Record<string, { status: number; code: string; messag
     code: 'parent_cycle',
     message: 'Esse vínculo de pai formaria um ciclo',
   },
+  board_columns_check: {
+    status: 422,
+    code: 'wip_hard_requires_limit',
+    message: 'O bloqueio rígido exige um limite de WIP',
+  },
+  boards_commitment_column_fk: {
+    status: 422,
+    code: 'flow_point_column',
+    message: 'A coluna é o ponto de compromisso do quadro',
+  },
+  boards_delivery_column_fk: {
+    status: 422,
+    code: 'flow_point_column',
+    message: 'A coluna é o ponto de entrega do quadro',
+  },
   work_items_column_done_requires_split: {
     status: 422,
     code: 'column_not_split',

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../components/ui';
+import { Brand } from '../components/Brand';
 
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { login, register } = useAuth();
@@ -29,10 +30,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={submit} noValidate>
-        <div className="auth-brand">
-          <img src="/favicon.svg" alt="" width={40} height={40} />
-          <h1>Foton Kanban</h1>
-        </div>
+        <h1 className="auth-brand brand">
+          <Brand />
+        </h1>
         <h2>{isRegister ? 'Criar conta' : 'Entrar'}</h2>
         {isRegister && (
           <label>

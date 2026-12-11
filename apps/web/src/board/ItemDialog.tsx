@@ -25,6 +25,8 @@ interface Props {
   myId: string | undefined;
   /** Abre a escolha do quadro de destino; ausente quando não há para onde transferir. */
   onTransfer?: () => void;
+  /** Descarta a opção; presente só para itens no upstream. */
+  onDiscard?: () => void;
   onClose: () => void;
   onSave: (item: WorkItem, changes: Record<string, unknown>) => Promise<WorkItem>;
   onDelete: (item: WorkItem) => Promise<void>;
@@ -83,6 +85,7 @@ export function ItemDialog({
   canModerate,
   myId,
   onTransfer,
+  onDiscard,
   onClose,
   onSave,
   onDelete,
@@ -150,10 +153,19 @@ export function ItemDialog({
       onClose={onClose}
       drawer
       actions={
-        canEdit && onTransfer ? (
-          <button type="button" className="button ghost small" onClick={onTransfer}>
-            Transferir…
-          </button>
+        canEdit && (onTransfer || onDiscard) ? (
+          <>
+            {onDiscard && (
+              <button type="button" className="button ghost small" onClick={onDiscard}>
+                Descartar…
+              </button>
+            )}
+            {onTransfer && (
+              <button type="button" className="button ghost small" onClick={onTransfer}>
+                Transferir…
+              </button>
+            )}
+          </>
         ) : undefined
       }
     >

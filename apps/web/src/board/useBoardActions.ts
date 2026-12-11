@@ -130,5 +130,42 @@ export function useBoardActions(boardId: string) {
     [handleConflict, key, queryClient],
   );
 
-  return { moveItem, createItem, updateItem, deleteItem, transferItem };
+  /** Descarta uma opção do upstream: o cartão sai do quadro e pode ser restaurado depois. */
+  const discardItem = useCallback(
+    async (item: WorkItem, reason: string) => {
+      const snapshot = queryClient.getQueryData<Board>(key);
+      try {
+        await api<WorkItem>(`/items/${item.id}/discard`, {
+          method: 'POST',
+          body: { version: item.version, reason },
+        });
+        queryClient.setQueryData<Board>(key, (b) =>
+          b ? { ...b, items: b.items.filter((i) => i.id !== item.id) } : b,
+        );
+        void queryClient.invalidateQueries({ queryKey: keys.item(item.id) });
+        void queryClient.invalidateQueries({ queryKey: ['project'] });
+        toast(`${item.key} descartado.`, 'info', {
+          label: 'Desfazer',
+          onClick: async () => {
+            try {
+              const current = await api<WorkItem>(`/items/${item.id}`);
+              await api(`/items/${item.id}/undiscard`, {
+                method: 'POST',
+                body: { version: current.version },
+              });
+              await queryClient.invalidateQueries({ queryKey: key });
+            } catch (err) {
+              toast(errorMessage(err), 'error');
+            }
+          },
+        });
+      } catch (err) {
+        handleConflict(err, snapshot);
+        throw err;
+      }
+    },
+    [handleConflict, key, queryClient, toast],
+  );
+
+  return { moveItem, createItem, updateItem, deleteItem, transferItem, discardItem };
 }

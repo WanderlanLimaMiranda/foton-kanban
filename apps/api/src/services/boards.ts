@@ -1,6 +1,7 @@
 import {
   DEFAULT_COLUMNS,
   DEFAULT_SWIMLANE_NAME,
+  readBoardSettings,
   type Board,
   type BoardSummary,
   type ProjectRole,
@@ -15,6 +16,7 @@ export interface BoardRow {
   project_id: string;
   name: string;
   archived: boolean;
+  item_count?: number;
 }
 
 export const toBoardSummary = (r: BoardRow): BoardSummary => ({
@@ -22,6 +24,7 @@ export const toBoardSummary = (r: BoardRow): BoardSummary => ({
   projectId: r.project_id,
   name: r.name,
   archived: r.archived,
+  ...(r.item_count !== undefined ? { itemCount: r.item_count } : {}),
 });
 
 /** Cria um quadro com as oito colunas padrão e a raia padrão. */
@@ -46,6 +49,16 @@ export async function createBoardWithDefaults(
      VALUES ($1, $2, 1, 'standard', true)`,
     [board.id, DEFAULT_SWIMLANE_NAME],
   );
+  // Compromisso na primeira coluna em andamento; entrega na primeira concluída.
+  await db.query(
+    `UPDATE boards b SET
+       commitment_column_id = (SELECT id FROM board_columns WHERE board_id = b.id
+                                AND state = 'in_progress' ORDER BY position LIMIT 1),
+       delivery_column_id = (SELECT id FROM board_columns WHERE board_id = b.id
+                              AND state = 'done' ORDER BY position LIMIT 1)
+     WHERE b.id = $1`,
+    [board.id],
+  );
   return board;
 }
 
@@ -55,8 +68,16 @@ export async function loadBoard(
   boardId: string,
   myRole: ProjectRole,
 ): Promise<Board> {
-  const { rows } = await db.query<BoardRow & { project_key: string }>(
-    `SELECT b.id, b.project_id, b.name, b.archived, p.key AS project_key
+  const { rows } = await db.query<
+    BoardRow & {
+      project_key: string;
+      commitment_column_id: string | null;
+      delivery_column_id: string | null;
+      settings: unknown;
+    }
+  >(
+    `SELECT b.id, b.project_id, b.name, b.archived, b.commitment_column_id, b.delivery_column_id,
+            b.settings, p.key AS project_key
        FROM boards b JOIN projects p ON p.id = b.project_id WHERE b.id = $1`,
     [boardId],
   );
@@ -64,7 +85,7 @@ export async function loadBoard(
   if (!board) throw notFound();
   // Consultas em sequência: o mesmo cliente pode estar dentro de uma transação.
   const columns = await db.query<ColumnRow>(
-    'SELECT * FROM board_columns WHERE board_id = $1 ORDER BY position',
+    'SELECT * FROM board_columns WHERE board_id = $1 AND deleted_at IS NULL ORDER BY position',
     [boardId],
   );
   const lanes = await db.query<SwimlaneRow>(
@@ -76,6 +97,9 @@ export async function loadBoard(
     ...toBoardSummary(board),
     projectKey: board.project_key,
     myRole,
+    commitmentColumnId: board.commitment_column_id,
+    deliveryColumnId: board.delivery_column_id,
+    settings: readBoardSettings(board.settings),
     columns: columns.rows.map(toColumn),
     swimlanes: lanes.rows.map(toSwimlane),
     items,

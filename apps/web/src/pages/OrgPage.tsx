@@ -1,7 +1,8 @@
+import { useIdParam } from '../components/params';
 import type { OrgRole, Project } from '@foton/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { keys, useOrg, useOrgMembers, useProjects } from '../api/queries';
 import { useMe } from '../auth/AuthContext';
@@ -173,15 +174,15 @@ function Components({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   );
 }
 
-export function OrgPage() {
-  const { orgId = '' } = useParams();
+export function OrgPage({ secao = 'projetos' }: { secao?: 'projetos' | 'componentes' }) {
+  const orgId = useIdParam('orgId');
   const org = useOrg(orgId);
   const projects = useProjects(orgId);
   const isAdmin = org.data?.role === 'admin';
 
   if (org.error) {
     return (
-      <Layout>
+      <Layout context={{ orgId }}>
         <ErrorBox error={org.error} />
       </Layout>
     );
@@ -189,10 +190,18 @@ export function OrgPage() {
 
   const active = projects.data?.filter((p) => !p.archived) ?? [];
   return (
-    <Layout crumbs={[{ label: org.data?.name ?? '…' }]}>
+    <Layout
+      context={{ orgId }}
+      crumbs={[
+        { label: org.data?.name ?? '…', to: secao === 'componentes' ? `/o/${orgId}` : undefined },
+        ...(secao === 'componentes' ? [{ label: 'Componentes' }] : []),
+      ]}
+    >
       <section className="page">
         <h1>{org.data?.name ?? <span className="skeleton skeleton-inline" />}</h1>
-        <div className="grid-2">
+        {secao === 'componentes' ? (
+          <Components orgId={orgId} isAdmin={isAdmin} />
+        ) : (
           <section className="panel">
             <h2>Projetos</h2>
             {projects.isPending && <Skeleton />}
@@ -224,8 +233,7 @@ export function OrgPage() {
               </>
             )}
           </section>
-          <Components orgId={orgId} isAdmin={isAdmin} />
-        </div>
+        )}
       </section>
     </Layout>
   );

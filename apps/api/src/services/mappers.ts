@@ -92,6 +92,10 @@ export interface ItemRow {
   column_entered_at: Date;
   comment_count: number;
   attachment_count: number;
+  checklist_done: number;
+  checklist_total: number;
+  discarded_at: Date | null;
+  discard_reason: string | null;
   version: number;
   created_at: Date;
   updated_at: Date;
@@ -132,6 +136,10 @@ export const toWorkItem = (r: ItemRow): WorkItem => ({
   columnEnteredAt: r.column_entered_at.toISOString(),
   commentCount: r.comment_count,
   attachmentCount: r.attachment_count,
+  checklistDone: r.checklist_done,
+  checklistTotal: r.checklist_total,
+  discardedAt: iso(r.discarded_at),
+  discardReason: r.discard_reason,
   version: r.version,
   createdAt: r.created_at.toISOString(),
   updatedAt: r.updated_at.toISOString(),

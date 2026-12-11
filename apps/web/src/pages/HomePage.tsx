@@ -74,7 +74,7 @@ function CreateOrgForm() {
 export function HomePage() {
   const orgs = useOrgs();
   return (
-    <Layout>
+    <Layout crumbs={[{ label: 'Organizações' }]}>
       <section className="page">
         <h1>Suas organizações</h1>
         {orgs.isPending && <Skeleton />}

@@ -1,7 +1,7 @@
 import { createBoardSchema, updateBoardSchema, type Board, type BoardSummary } from '@foton/shared';
 import type { FastifyInstance } from 'fastify';
 import { tx } from '../db';
-import { notFound } from '../errors';
+import { notFound, unprocessable } from '../errors';
 import { audit } from '../lib/audit';
 import { requireBoard, requireProject } from '../lib/authz';
 import { pageParams, pageResult, uuidParam } from '../lib/http';
@@ -11,6 +11,7 @@ import {
   toBoardSummary,
   type BoardRow,
 } from '../services/boards';
+import { assertFlowPoints } from '../services/board-config';
 
 export async function boardRoutes(app: FastifyInstance) {
   app.addHook('onRequest', app.authenticate);
@@ -20,7 +21,11 @@ export async function boardRoutes(app: FastifyInstance) {
     await requireProject(app.db, request.userId, projectId, 'viewer');
     const page = pageParams(request.query);
     const { rows } = await app.db.query<BoardRow>(
-      `SELECT id, project_id, name, archived FROM boards
+      `SELECT id, project_id, name, archived,
+              (SELECT count(*)::int FROM work_items wi
+                WHERE wi.board_id = boards.id AND wi.deleted_at IS NULL AND wi.discarded_at IS NULL)
+                AS item_count
+         FROM boards
         WHERE project_id = $1 AND ($2::text IS NULL OR (name, id) > ($2, $3::uuid))
         ORDER BY name, id LIMIT $4`,
       [projectId, page.after?.key ?? null, page.after?.id ?? null, page.limit + 1],
@@ -59,12 +64,36 @@ export async function boardRoutes(app: FastifyInstance) {
     const input = updateBoardSchema.parse(request.body);
     return tx(app.db, async (client) => {
       const access = await requireBoard(client, request.userId, boardId, 'admin');
+      for (const columnId of [input.commitmentColumnId, input.deliveryColumnId]) {
+        if (!columnId) continue;
+        const { rows: found } = await client.query(
+          'SELECT 1 FROM board_columns WHERE id = $1 AND board_id = $2 AND deleted_at IS NULL',
+          [columnId, boardId],
+        );
+        if (!found[0]) {
+          throw unprocessable('invalid_column', 'A coluna precisa ser deste quadro');
+        }
+      }
       const { rows } = await client.query<BoardRow>(
-        `UPDATE boards SET name = coalesce($2, name), archived = coalesce($3, archived) WHERE id = $1
+        `UPDATE boards SET name = coalesce($2, name), archived = coalesce($3, archived),
+                commitment_column_id = CASE WHEN $4 THEN $5::uuid ELSE commitment_column_id END,
+                delivery_column_id = CASE WHEN $6 THEN $7::uuid ELSE delivery_column_id END,
+                settings = coalesce($8::jsonb, settings)
+          WHERE id = $1
          RETURNING id, project_id, name, archived`,
-        [boardId, input.name ?? null, input.archived ?? null],
+        [
+          boardId,
+          input.name ?? null,
+          input.archived ?? null,
+          input.commitmentColumnId !== undefined,
+          input.commitmentColumnId ?? null,
+          input.deliveryColumnId !== undefined,
+          input.deliveryColumnId ?? null,
+          input.settings ? JSON.stringify(input.settings) : null,
+        ],
       );
       if (!rows[0]) throw notFound();
+      await assertFlowPoints(client, boardId);
       await audit(client, {
         organizationId: access.organizationId,
         projectId: access.projectId,

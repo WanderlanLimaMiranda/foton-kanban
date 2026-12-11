@@ -93,6 +93,21 @@ O IP do cliente só é lido de `X-Forwarded-For` quando há proxies confiáveis 
   são gravados na primeira entrada em coluna em andamento e concluída. Servem às métricas das próximas
   fases.
 - **Exclusão** é lógica (`deleted_at`) e pode ser desfeita (`POST /items/:id/restore`).
+- **Upstream e downstream**: cada quadro tem ponto de compromisso e ponto de entrega
+  (`boards.commitment_column_id` e `delivery_column_id`, com FK composta que garante coluna do
+  próprio quadro). Colunas antes do compromisso são opções; sem ponto definido, valem as colunas
+  `todo`. O lead time conta do compromisso à entrega; o "lead time do sistema" segue da criação à
+  conclusão. Voltar do downstream para o upstream registra `commitment` no histórico.
+- **Descarte** (`discarded_at`, `discard_reason`, CHECK exige motivo) só vale no upstream. O item
+  descartado mantém a coluna, mas sai do quadro, das contagens de WIP e das posições; a transição
+  aberta é fechada e reaberta ao restaurar.
+- **Colunas excluídas** não são apagadas: `DELETE` apagaria em cascata as `column_transitions` e as
+  métricas. A coluna recebe `deleted_at` e uma posição negativa única (CHECK
+  `(deleted_at IS NULL) = (position > 0)`); a unicidade de posição é DEFERRABLE para renumerar dentro
+  da transação. Itens vivos vão para a coluna de destino com transição registrada.
+- **Aparência dos cartões** fica em `boards.settings` (JSON validado por Zod na escrita e completado
+  na leitura): campos visíveis, regras de cor e cores das tags. As regras são avaliadas no navegador
+  com a mesma função do pacote compartilhado.
 - **Auditoria**: ações administrativas (papéis, equipe, quadros, arquivamento) vão para `audit_log`;
   mudanças de item vão para `activity_log`, um registro por campo alterado.
 
@@ -112,7 +127,26 @@ O IP do cliente só é lido de `X-Forwarded-For` quando há proxies confiáveis 
   raia numa transação, fecha a transição de coluna aberta e registra `board` e `column` no histórico.
 - **Menções** são validadas contra a equipe do projeto no servidor; a interface só sugere membros.
 
+## Conta
+
+- Foto de perfil em `UPLOAD_DIR/avatars/<uuid>.<ext>`, servida sem autenticação num endereço não
+  adivinhável, com o tipo conferido pelos bytes iniciais e CSP `sandbox`. Trocar a foto apaga a antiga.
+- Trocar a senha exige a atual e revoga os refresh tokens das outras sessões.
+- Preferências (`users.preferences`, JSON) guardam tema e menu recolhido, para valerem em todos os
+  aparelhos.
+
 ## Frontend
+
+- Moldura com menu lateral (projeto: visão geral, quadros com contagem, itens, equipe; organização:
+  projetos, componentes; rodapé com Configurações e perfil), barra superior com trilha e busca global
+  (Ctrl+K). No celular o menu vira gaveta e há abas embaixo.
+- Configurações sempre mostra "Minha conta"; organização, projeto e quadro aparecem para quem
+  administra o escopo.
+- Filtros do quadro e da lista vivem na URL (link compartilhável). Com filtro ativo o quadro não
+  permite arrastar, porque a posição seria calculada sobre uma lista parcial.
+- Ids vindos da rota só são usados se forem UUID, e o cliente HTTP recusa caminhos que o navegador
+  normalizaria (`..`, barras codificadas, caracteres de controle): um link forjado não desvia uma
+  requisição autenticada para outro endpoint.
 
 - O token de acesso vive em memória; ao recarregar, a SPA renova a sessão pelo cookie. Renovações
   simultâneas são deduplicadas.

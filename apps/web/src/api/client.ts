@@ -48,13 +48,31 @@ export function refreshSession(): Promise<string | null> {
 }
 
 interface Options {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+}
+
+/**
+ * Monta a URL da API recusando caminhos que saiam do recurso pedido. Ids vêm da URL da página
+ * (useParams já decodifica %2F), então um link forjado como /o/x%2F..%2F..%2Fme poderia
+ * redirecionar a requisição autenticada para outro endpoint.
+ */
+export function apiUrl(path: string): string {
+  const pathname = path.split('?')[0]!;
+  const invalid = () => new ApiError(400, 'invalid_path', 'Endereço inválido.');
+  // O parser de URL descarta tabulações e quebras de linha: "..\t" viraria "..".
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(path) || pathname.includes('#')) throw invalid();
+  if (/(^|\/)\.{1,2}(\/|$)|\\|%2e|%2f|%5c|%3f|%23/i.test(pathname)) throw invalid();
+  // O caminho que o navegador vai pedir precisa ser exatamente o montado, sem normalização.
+  const url = new URL(`/api/v1${path}`, 'http://api.invalid');
+  if (url.host !== 'api.invalid' || url.pathname !== `/api/v1${pathname}`) throw invalid();
+  return `/api/v1${path}`;
 }
 
 export async function api<T>(path: string, { method = 'GET', body }: Options = {}): Promise<T> {
   const send = () =>
-    fetch(`/api/v1${path}`, {
+    fetch(apiUrl(path), {
       method,
       credentials: 'include',
       headers: {
@@ -120,7 +138,7 @@ export async function apiAll<T>(path: string): Promise<T[]> {
  */
 async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const send = () =>
-    fetch(`/api/v1${path}`, {
+    fetch(apiUrl(path), {
       ...init,
       credentials: 'include',
       headers: {

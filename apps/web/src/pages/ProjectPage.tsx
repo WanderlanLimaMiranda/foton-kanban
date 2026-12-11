@@ -1,7 +1,8 @@
+import { useIdParam } from '../components/params';
 import type { BoardSummary, ProjectRole } from '@foton/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import {
   keys,
@@ -160,10 +161,10 @@ function Team({
   );
 }
 
-export function ProjectPage() {
-  const { projectId = '' } = useParams();
+export function ProjectPage({ secao = 'visao' }: { secao?: 'visao' | 'equipe' }) {
+  const projectId = useIdParam('projectId');
   const project = useProject(projectId);
-  const org = useOrg(project.data?.organizationId ?? '');
+  const org = useOrg(project.data?.organizationId);
   const boards = useBoards(projectId);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -182,7 +183,7 @@ export function ProjectPage() {
 
   if (project.error) {
     return (
-      <Layout>
+      <Layout context={{ projectId }}>
         <ErrorBox error={project.error} />
       </Layout>
     );
@@ -192,9 +193,11 @@ export function ProjectPage() {
 
   return (
     <Layout
+      context={{ projectId }}
       crumbs={[
         { label: org.data?.name ?? '…', to: p ? `/o/${p.organizationId}` : undefined },
-        { label: p?.name ?? '…' },
+        { label: p?.name ?? '…', to: secao === 'equipe' ? `/p/${projectId}` : undefined },
+        ...(secao === 'equipe' ? [{ label: 'Equipe' }] : []),
       ]}
     >
       <section className="page">
@@ -208,7 +211,9 @@ export function ProjectPage() {
           )}
         </h1>
         {p?.description && <p className="muted">{p.description}</p>}
-        <div className="grid-2">
+        {secao === 'equipe' ? (
+          p && <Team projectId={projectId} orgId={p.organizationId} isAdmin={isAdmin} />
+        ) : (
           <section className="panel">
             <h2>Quadros</h2>
             {boards.isPending && <Skeleton />}
@@ -226,6 +231,9 @@ export function ProjectPage() {
                 <li key={b.id}>
                   <Link to={`/b/${b.id}`} className="list-card">
                     <strong>{b.name}</strong>
+                    {b.itemCount !== undefined && (
+                      <span className="muted">{b.itemCount} itens</span>
+                    )}
                     {last === b.id && <span className="badge">Último aberto</span>}
                   </Link>
                 </li>
@@ -255,8 +263,7 @@ export function ProjectPage() {
               </form>
             )}
           </section>
-          {p && <Team projectId={projectId} orgId={p.organizationId} isAdmin={isAdmin} />}
-        </div>
+        )}
       </section>
     </Layout>
   );
