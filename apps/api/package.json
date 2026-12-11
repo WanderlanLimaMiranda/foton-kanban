@@ -9,8 +9,6 @@
     "start": "node dist/server.js",
     "migrate": "node dist/migrate.js",
     "migrate:dev": "tsx --env-file-if-exists=../../.env src/migrate.ts",
-    "seed": "node dist/seed.js",
-    "seed:dev": "tsx --env-file-if-exists=../../.env src/seed.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

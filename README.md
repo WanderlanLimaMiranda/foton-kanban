@@ -20,14 +20,12 @@ npm install
 npm run setup     # cria o .env com senha do banco e JWT_SECRET aleatórios
 npm run up        # constrói e sobe db, api e web (espera os healthchecks)
 npm run migrate   # aplica as migrações
-npm run seed      # opcional: dados de demonstração
 ```
 
 Abra <http://localhost:8080> (ou a porta de `WEB_PORT`).
 
-Usuários do seed: `ana@foton.test` (admin da organização), `bruno@foton.test`, `carla@foton.test`,
-`diego@foton.test`, `elisa@foton.test`, `fabio@foton.test`, `gabriela@foton.test` e `henrique@foton.test`.
-Todos com a senha `kanban123`, **só para desenvolvimento**.
+O banco começa vazio. Crie a sua conta em `/register` e, na tela inicial, a sua organização: quem a
+cria vira admin dela.
 
 Outros comandos: `npm run down`, `npm run logs`.
 
@@ -39,8 +37,7 @@ npm run dev:api   # API em http://localhost:3000 (API_PORT)
 npm run dev:web   # Vite em http://localhost:5173 (WEB_DEV_PORT), com proxy de /api
 ```
 
-Rodando fora do Docker, aplique as migrações e o seed com
-`npm run migrate -w @foton/api` e `npm run seed -w @foton/api`.
+Rodando fora do Docker, aplique as migrações com `npm run migrate -w @foton/api`.
 
 ## Qualidade
 
