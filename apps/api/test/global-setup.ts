@@ -2,23 +2,45 @@ import pg from 'pg';
 import { migrate } from '../src/lib/migrations';
 import { testDatabaseUrl } from './db-url';
 
-/** Recria o schema do banco de testes e aplica as migrações uma vez por execução. */
+const quote = (name: string) => `"${name.replace(/"/g, '')}"`;
+
+/**
+ * Cria o banco de testes do zero, aplica as migrações e o apaga ao final da execução: fora do
+ * `npm test`, o servidor fica só com o banco do sistema.
+ */
 export default async function setup() {
   const url = new URL(testDatabaseUrl());
   const dbName = url.pathname.slice(1);
 
+  // Os testes apagam tudo: nunca podem apontar para o banco do sistema.
+  const appDb = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : null;
+  if (
+    !dbName ||
+    (appDb && appDb.host === url.host && appDb.pathname.slice(1) === dbName) ||
+    dbName === 'postgres'
+  ) {
+    throw new Error(
+      `TEST_DATABASE_URL aponta para "${dbName}", que não é um banco só de testes. Os testes recriam o banco; use um nome próprio, como kanban_test.`,
+    );
+  }
+
   const adminUrl = new URL(url);
   adminUrl.pathname = '/postgres';
-  const admin = new pg.Client({ connectionString: adminUrl.toString() });
-  await admin.connect();
-  const exists = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [dbName]);
-  if (!exists.rowCount) await admin.query(`CREATE DATABASE "${dbName.replace(/"/g, '')}"`);
-  await admin.end();
+  const runAdmin = async (sql: string) => {
+    const admin = new pg.Client({ connectionString: adminUrl.toString() });
+    await admin.connect();
+    try {
+      await admin.query(sql);
+    } finally {
+      await admin.end();
+    }
+  };
 
-  const client = new pg.Client({ connectionString: url.toString() });
-  await client.connect();
-  await client.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
-  await client.end();
-
+  await runAdmin(`DROP DATABASE IF EXISTS ${quote(dbName)} WITH (FORCE)`);
+  await runAdmin(`CREATE DATABASE ${quote(dbName)}`);
   await migrate(url.toString(), () => undefined);
+
+  return async () => {
+    await runAdmin(`DROP DATABASE IF EXISTS ${quote(dbName)} WITH (FORCE)`);
+  };
 }

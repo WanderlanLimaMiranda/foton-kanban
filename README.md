@@ -48,7 +48,7 @@ Rodando fora do Docker, aplique as migrações e o seed com
 npm run lint
 npm run format:check
 npm run typecheck
-npm test          # precisa do Postgres de pé (npm run dev:db); usa o banco kanban_test
+npm test          # precisa do Postgres de pé (npm run dev:db); cria o banco temporário kanban_test e o apaga ao terminar
 npm run build
 ```
 
@@ -63,7 +63,7 @@ Todas em `.env` (veja `.env.example`). `npm run setup` gera os segredos.
 | ------------------------------- | ------------------------- | ---------------------------------------------------------- |
 | `POSTGRES_PASSWORD`             | gerada                    | Senha do Postgres (obrigatória no Compose)                 |
 | `DATABASE_URL`                  | `…@localhost:5433/kanban` | Conexão da API fora do Docker                              |
-| `TEST_DATABASE_URL`             | `…/kanban_test`           | Banco dos testes (é apagado a cada execução)               |
+| `TEST_DATABASE_URL`             | `…/kanban_test`           | Banco temporário dos testes: criado no início e apagado no fim de cada `npm test`; precisa ser diferente do banco do sistema |
 | `JWT_SECRET`                    | gerado                    | Assinatura do token de acesso; mínimo de 32 caracteres     |
 | `ACCESS_TOKEN_TTL_SECONDS`      | `900`                     | Validade do token de acesso                                |
 | `REFRESH_TOKEN_TTL_DAYS`        | `30`                      | Validade da sessão (cookie de renovação)                   |
