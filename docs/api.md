@@ -68,11 +68,31 @@ respondem `{ "data": [...], "nextCursor": "…" | null }`.
 
 | Método | Rota                     | Papel mínimo                                      |
 | ------ | ------------------------ | ------------------------------------------------- |
-| GET    | `/projects/:id/boards`   | viewer                                            |
+| GET    | `/projects/:id/boards`   | viewer; cada quadro traz `itemCount` (sem excluídos e descartados) |
 | POST   | `/projects/:id/boards`   | admin `{name}`; cria as 8 colunas padrão e a raia "Padrão" |
 | GET    | `/boards/:id`            | viewer; quadro com colunas, raias e itens         |
-| PATCH  | `/boards/:id`            | admin `{name?, archived?}`                        |
+| PATCH  | `/boards/:id`            | admin `{name?, archived?, commitmentColumnId?, deliveryColumnId?, settings?}`; os pontos aceitam `null`; compromisso antes da entrega (422 `invalid_flow_points`) |
 | DELETE | `/boards/:id`            | admin (arquiva)                                   |
+
+`GET /boards/:id` devolve também `commitmentColumnId`, `deliveryColumnId` e `settings`
+(`{card: {fields, rules, tagColors}}`, completado com o padrão). Regras: até 30, cada uma com 1 a 10
+condições (E lógico) e uma cor da paleta fechada (`red`, `orange`, `amber`, `green`, `teal`,
+`blue`, `violet`, `gray`).
+
+## Colunas e raias
+
+Todas exigem admin do projeto e vão para a auditoria.
+
+| Método | Rota                             | Corpo / observação |
+| ------ | -------------------------------- | ------------------ |
+| POST   | `/boards/:id/columns`            | `{name, state?, isSplit?, index?, wipLimit?, wipHard?, wipPolicy?, definitionOfDone?}`; sem `index`, entra antes da última |
+| PUT    | `/boards/:id/columns/order`      | `{ids}` com todas as colunas vivas; 422 `invalid_order` ou `invalid_flow_points` |
+| PATCH  | `/columns/:id`                   | campos acima; tirar o limite desliga o bloqueio rígido; ligar/desligar a divisão devolve os itens para "Fazendo" |
+| DELETE | `/columns/:id?moveTo=`           | com itens exige `moveTo` (422 `column_not_empty` com `details.count`); recusa a última coluna (`last_column`) e pontos de fluxo (`flow_point_column`) |
+| POST   | `/boards/:id/swimlanes`          | `{name, kind?}`; urgência (`expedite`) entra no topo |
+| PUT    | `/boards/:id/swimlanes/order`    | `{ids}` |
+| PATCH  | `/swimlanes/:id`                 | `{name?, kind?, isDefault?: true}` |
+| DELETE | `/swimlanes/:id?moveTo=`         | itens vão para `moveTo` ou para a raia padrão; a padrão não pode ser excluída (`default_swimlane`) |
 
 ## Itens
 
@@ -84,6 +104,15 @@ respondem `{ "data": [...], "nextCursor": "…" | null }`.
 | PATCH  | `/items/:id/move`       | member       | `{version, columnId, swimlaneId, isColumnDone?, index}`; `index` é a posição na célula de destino |
 | DELETE | `/items/:id`            | member       | exclusão lógica                                             |
 | POST   | `/items/:id/restore`    | member       | desfaz a exclusão                                           |
+| POST   | `/items/:id/discard`    | member       | `{version, reason}`; só no upstream (422 `not_upstream`)     |
+| POST   | `/items/:id/undiscard`  | member       | `{version}`; volta à primeira coluna e raia padrão, no fim    |
+| GET    | `/projects/:id/items`   | viewer       | lista filtrada; ver abaixo                                  |
+
+`GET /projects/:id/items` aceita `q`, `type`, `assignee` (uuid ou `none`), `tag`, `priority`
+(listas separadas por vírgula), `blocked` (`yes`/`no`), `staleDays`, `boardId`, `status`
+(`open`, `done`, `discarded`, `all`; padrão `open`), `limit` (até 100) e `cursor` (número do
+item). Ordena do mais novo para o mais antigo e devolve `{data, nextCursor}`; cada item traz
+`boardName`, `columnName` e `state`. Item descartado não move nem transfere (422 `item_discarded`).
 
 Todas as alterações de item devolvem o item com a nova `version`.
 
@@ -109,3 +138,15 @@ Todas as alterações de item devolvem o item com a nova `version`.
 | GET    | `/items/:id/history?limit&cursor` | viewer       | Mais recente primeiro; `{data, nextCursor}` |
 
 Vínculos, comentários, checklist e anexos também geram entradas no histórico do item.
+
+## Minha conta
+
+| Método | Rota                | Corpo / observação |
+| ------ | ------------------- | ------------------ |
+| PATCH  | `/me`               | `{name?, preferences?: {theme?, homeBoardId?, sidebarCollapsed?}}`; preferências são mescladas |
+| POST   | `/me/password`      | `{currentPassword, newPassword}` (mín. 8); 422 `wrong_password`; encerra as outras sessões; 10 por minuto |
+| POST   | `/me/avatar`        | `multipart/form-data`; PNG, JPEG ou WebP conferidos pelo conteúdo, até 2 MB (415 `unsupported_file_type`) |
+| DELETE | `/me/avatar`        | |
+| GET    | `/avatars/:arquivo` | público, em endereço não adivinhável; `nosniff` e CSP `sandbox` |
+
+`GET /auth/me` passa a trazer `preferences`.
