@@ -2,10 +2,13 @@ import {
   evenPositions,
   positionBetween,
   type CreateItemInput,
+  type DiscardItemInput,
   type MoveItemInput,
   type TransferItemInput,
   type UpdateItemInput,
+  type ListItemsQuery,
   type WorkItem,
+  type WorkItemListEntry,
 } from '@foton/shared';
 import type { Client, Queryable } from '../db';
 import { conflict, notFound, unprocessable } from '../errors';
@@ -26,6 +29,10 @@ const ITEM_SELECT = `
          ) AS column_entered_at,
          (SELECT count(*) FROM comments c WHERE c.item_id = wi.id) AS comment_count,
          (SELECT count(*) FROM attachments a WHERE a.item_id = wi.id) AS attachment_count,
+         (SELECT count(*) FILTER (WHERE ci.done) FROM checklist_items ci WHERE ci.item_id = wi.id)
+           AS checklist_done,
+         (SELECT count(*) FROM checklist_items ci WHERE ci.item_id = wi.id) AS checklist_total,
+         wi.discarded_at, wi.discard_reason,
          wi.version, wi.created_at, wi.updated_at, wi.deleted_at
     FROM work_items wi
     JOIN projects p ON p.id = wi.project_id
@@ -46,7 +53,9 @@ export async function getItem(
 
 export async function listBoardItems(db: Queryable, boardId: string): Promise<WorkItem[]> {
   const { rows } = await db.query<ItemRow>(
-    `${ITEM_SELECT} WHERE wi.board_id = $1 AND wi.deleted_at IS NULL ORDER BY wi.position, wi.id`,
+    `${ITEM_SELECT}
+      WHERE wi.board_id = $1 AND wi.deleted_at IS NULL AND wi.discarded_at IS NULL
+      ORDER BY wi.position, wi.id`,
     [boardId],
   );
   return rows.map(toWorkItem);
@@ -61,6 +70,7 @@ interface LockedItem {
   is_column_done: boolean;
   version: number;
   deleted_at: Date | null;
+  discarded_at: Date | null;
   title: string;
   type: string;
   description: string | null;
@@ -81,6 +91,47 @@ async function lockItem(client: Client, itemId: string): Promise<LockedItem> {
   return rows[0];
 }
 
+function assertNotDiscarded(item: LockedItem): void {
+  if (item.discarded_at) {
+    throw unprocessable('item_discarded', 'O item foi descartado. Restaure-o antes de movê-lo.');
+  }
+}
+
+/** Posição da coluna do ponto de compromisso, ou nulo quando o quadro não tem o ponto. */
+async function commitmentPosition(db: Queryable, boardId: string): Promise<number | null> {
+  const { rows } = await db.query<{ position: number }>(
+    `SELECT c.position FROM boards b JOIN board_columns c ON c.id = b.commitment_column_id
+      WHERE b.id = $1`,
+    [boardId],
+  );
+  return rows[0]?.position ?? null;
+}
+
+/** Upstream: antes do ponto de compromisso; sem ponto, as colunas "a fazer". */
+export async function isUpstream(
+  db: Queryable,
+  boardId: string,
+  column: { position: number; state: string },
+): Promise<boolean> {
+  const commitment = await commitmentPosition(db, boardId);
+  return commitment === null ? column.state === 'todo' : column.position < commitment;
+}
+
+/** Saiu do downstream e voltou para o upstream: o compromisso foi desfeito. */
+async function crossedBackToUpstream(
+  client: Client,
+  boardId: string,
+  fromColumnId: string,
+  to: ColumnRow,
+): Promise<boolean> {
+  const { rows } = await client.query<ColumnRow>('SELECT * FROM board_columns WHERE id = $1', [
+    fromColumnId,
+  ]);
+  const from = rows[0];
+  if (!from) return false;
+  return !(await isUpstream(client, boardId, from)) && (await isUpstream(client, boardId, to));
+}
+
 async function assertVersion(client: Client, item: LockedItem, version: number): Promise<void> {
   if (item.version !== version) {
     throw conflict(
@@ -99,11 +150,12 @@ async function lockColumn(
 ): Promise<ColumnRow> {
   const { rows } = columnId
     ? await client.query<ColumnRow>(
-        'SELECT * FROM board_columns WHERE id = $1 AND board_id = $2 FOR UPDATE',
+        'SELECT * FROM board_columns WHERE id = $1 AND board_id = $2 AND deleted_at IS NULL FOR UPDATE',
         [columnId, boardId],
       )
     : await client.query<ColumnRow>(
-        'SELECT * FROM board_columns WHERE board_id = $1 ORDER BY position LIMIT 1 FOR UPDATE',
+        `SELECT * FROM board_columns WHERE board_id = $1 AND deleted_at IS NULL
+          ORDER BY position LIMIT 1 FOR UPDATE`,
         [boardId],
       );
   if (!rows[0]) throw unprocessable('invalid_column', 'A coluna não pertence ao quadro do item');
@@ -140,7 +192,8 @@ async function checkWip(
   if (column.wip_limit === null) return null;
   const { rows } = await client.query<{ count: number }>(
     `SELECT count(*) AS count FROM work_items
-      WHERE column_id = $1 AND deleted_at IS NULL AND ($2::uuid IS NULL OR id <> $2)`,
+      WHERE column_id = $1 AND deleted_at IS NULL AND discarded_at IS NULL
+        AND ($2::uuid IS NULL OR id <> $2)`,
     [column.id, excludeItemId],
   );
   const after = (rows[0]?.count ?? 0) + 1;
@@ -171,7 +224,7 @@ async function placeInCell(
   const { rows } = await client.query<{ id: string; position: number }>(
     `SELECT id, position FROM work_items
       WHERE board_id = $1 AND column_id = $2 AND swimlane_id = $3 AND is_column_done = $4
-        AND deleted_at IS NULL AND id <> $5
+        AND deleted_at IS NULL AND discarded_at IS NULL AND id <> $5
       ORDER BY position, id`,
     [boardId, columnId, swimlaneId, isColumnDone, itemId],
   );
@@ -246,7 +299,7 @@ export async function createItem(
   const last = await client.query<{ max: number | null }>(
     `SELECT max(position) AS max FROM work_items
       WHERE board_id = $1 AND column_id = $2 AND swimlane_id = $3 AND NOT is_column_done
-        AND deleted_at IS NULL`,
+        AND deleted_at IS NULL AND discarded_at IS NULL`,
     [boardId, column.id, swimlaneId],
   );
   const position = positionBetween(last.rows[0]?.max ?? null, null)!;
@@ -375,6 +428,7 @@ export async function moveItem(
   const item = await lockItem(client, itemId);
   if (item.deleted_at) throw notFound();
   await assertVersion(client, item, input.version);
+  assertNotDiscarded(item);
 
   const column = await lockColumn(client, item.board_id, input.columnId);
   const swimlaneId = await findSwimlane(client, item.board_id, input.swimlaneId);
@@ -415,6 +469,9 @@ export async function moveItem(
       'SELECT name FROM board_columns WHERE id = $1',
       [item.column_id],
     );
+    if (await crossedBackToUpstream(client, item.board_id, item.column_id, column)) {
+      await logActivity(client, itemId, actorId, 'commitment', 'committed', 'reverted');
+    }
     await logActivity(
       client,
       itemId,
@@ -486,6 +543,7 @@ export async function transferItem(
   const item = await lockItem(client, itemId);
   if (item.deleted_at) throw notFound();
   await assertVersion(client, item, input.version);
+  assertNotDiscarded(item);
 
   // Quadro inexistente ou de outro projeto recebem a mesma resposta, sem revelar nada.
   const { rows: boards } = await client.query<{ id: string; name: string; archived: boolean }>(
@@ -507,7 +565,7 @@ export async function transferItem(
   const last = await client.query<{ max: number | null }>(
     `SELECT max(position) AS max FROM work_items
       WHERE board_id = $1 AND column_id = $2 AND swimlane_id = $3 AND NOT is_column_done
-        AND deleted_at IS NULL`,
+        AND deleted_at IS NULL AND discarded_at IS NULL`,
     [target.id, column.id, swimlaneId],
   );
   const position = positionBetween(last.rows[0]?.max ?? null, null)!;
@@ -549,4 +607,142 @@ export async function transferItem(
   );
   if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
   return getItem(client, itemId);
+}
+
+/** Descarta uma opção do upstream: sai do quadro sem contar como concluída nem como excluída. */
+export async function discardItem(
+  client: Client,
+  actorId: string,
+  itemId: string,
+  input: DiscardItemInput,
+): Promise<WorkItem> {
+  const item = await lockItem(client, itemId);
+  if (item.deleted_at) throw notFound();
+  await assertVersion(client, item, input.version);
+  if (item.discarded_at) throw unprocessable('item_discarded', 'O item já foi descartado');
+  const column = await lockColumn(client, item.board_id, item.column_id);
+  if (!(await isUpstream(client, item.board_id, column))) {
+    throw unprocessable(
+      'not_upstream',
+      'Só opções do upstream podem ser descartadas. Trabalho assumido pode ser excluído ou devolvido ao upstream.',
+    );
+  }
+  await client.query(
+    `UPDATE work_items SET discarded_at = now(), discard_reason = $2, version = version + 1
+      WHERE id = $1`,
+    [itemId, input.reason],
+  );
+  await closeTransition(client, itemId);
+  await logActivity(client, itemId, actorId, 'discarded', null, input.reason);
+  return getItem(client, itemId);
+}
+
+/** Devolve a opção descartada ao fim da primeira coluna do quadro, na raia padrão. */
+export async function undiscardItem(
+  client: Client,
+  actorId: string,
+  itemId: string,
+  version: number,
+): Promise<WorkItem> {
+  const item = await lockItem(client, itemId);
+  if (item.deleted_at) throw notFound();
+  await assertVersion(client, item, version);
+  if (!item.discarded_at) return getItem(client, itemId);
+  const column = await lockColumn(client, item.board_id, null);
+  const swimlaneId = await findSwimlane(client, item.board_id, null);
+  const wip = await checkWip(client, column, itemId);
+  const position = await endOfCell(client, item.board_id, column.id, swimlaneId);
+  await client.query(
+    `UPDATE work_items
+        SET discarded_at = NULL, discard_reason = NULL, column_id = $2, swimlane_id = $3,
+            is_column_done = false, position = $4, version = version + 1
+      WHERE id = $1`,
+    [itemId, column.id, swimlaneId, position],
+  );
+  await openTransition(client, itemId, item.board_id, column, false);
+  await logActivity(client, itemId, actorId, 'discarded', true, null);
+  if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
+  return getItem(client, itemId);
+}
+
+/** Posição para entrar no fim da célula (subárea "fazendo"). */
+export async function endOfCell(
+  db: Queryable,
+  boardId: string,
+  columnId: string,
+  swimlaneId: string,
+): Promise<number> {
+  const last = await db.query<{ max: number | null }>(
+    `SELECT max(position) AS max FROM work_items
+      WHERE board_id = $1 AND column_id = $2 AND swimlane_id = $3 AND NOT is_column_done
+        AND deleted_at IS NULL AND discarded_at IS NULL`,
+    [boardId, columnId, swimlaneId],
+  );
+  return positionBetween(last.rows[0]?.max ?? null, null)!;
+}
+
+/**
+ * Lista de itens do projeto (ou de um quadro) com os mesmos filtros do quadro, mais recentes
+ * primeiro, paginada pelo número do item.
+ */
+export async function listProjectItems(
+  db: Queryable,
+  projectId: string,
+  q: ListItemsQuery,
+): Promise<{ data: WorkItemListEntry[]; nextCursor: number | null }> {
+  const params: unknown[] = [projectId];
+  const p = (value: unknown) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const where: string[] = ['wi.project_id = $1', 'wi.deleted_at IS NULL'];
+  if (q.boardId) where.push(`wi.board_id = ${p(q.boardId)}`);
+  if (q.status === 'open') where.push("wi.discarded_at IS NULL AND col.state <> 'done'");
+  if (q.status === 'done') where.push("wi.discarded_at IS NULL AND col.state = 'done'");
+  if (q.status === 'discarded') where.push('wi.discarded_at IS NOT NULL');
+  if (q.q) {
+    const text = q.q.replace(/^#/, '');
+    const like = `wi.title ILIKE '%' || ${p(text.replace(/[\\%_]/g, (c) => '\\' + c))} || '%'`;
+    const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d{1,9})$/.exec(text)?.[1];
+    where.push(number ? `(wi.number = ${p(Number(number))} OR ${like})` : like);
+  }
+  if (q.type?.length) where.push(`wi.type = ANY(${p(q.type)}::work_item_type[])`);
+  if (q.assignee?.length) {
+    const ids = q.assignee.filter((a) => a !== 'none');
+    const none = q.assignee.includes('none') ? ' OR wi.assignee_id IS NULL' : '';
+    where.push(`(wi.assignee_id = ANY(${p(ids)}::uuid[])${none})`);
+  }
+  if (q.tag?.length) {
+    where.push(
+      `EXISTS (SELECT 1 FROM unnest(wi.tags) t WHERE lower(t) = ANY(${p(q.tag.map((t) => t.toLowerCase()))}::text[]))`,
+    );
+  }
+  if (q.priority?.length) where.push(`wi.priority = ANY(${p(q.priority)}::int[])`);
+  if (q.blocked) where.push(q.blocked === 'yes' ? 'wi.blocked' : 'NOT wi.blocked');
+  if (q.staleDays) {
+    where.push(`wi.column_entered_at <= now() - make_interval(days => ${p(q.staleDays)})`);
+  }
+  if (q.cursor) where.push(`wi.number < ${p(q.cursor)}`);
+  const limit = p(q.limit + 1);
+  const { rows } = await db.query<
+    ItemRow & { board_name: string; column_name: string; column_state: WorkItemListEntry['state'] }
+  >(
+    `SELECT wi.*, b.name AS board_name, col.name AS column_name, col.state AS column_state
+       FROM (${ITEM_SELECT}) wi
+       JOIN boards b ON b.id = wi.board_id
+       JOIN board_columns col ON col.id = wi.column_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY wi.number DESC LIMIT ${limit}`,
+    params,
+  );
+  const page = rows.slice(0, q.limit);
+  return {
+    data: page.map((r) => ({
+      ...toWorkItem(r),
+      boardName: r.board_name,
+      columnName: r.column_name,
+      state: r.column_state,
+    })),
+    nextCursor: rows.length > q.limit ? page[page.length - 1]!.number : null,
+  };
 }

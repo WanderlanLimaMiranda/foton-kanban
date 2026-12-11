@@ -1,15 +1,25 @@
-import { createItemSchema, moveItemSchema, updateItemSchema } from '@foton/shared';
+import {
+  createItemSchema,
+  discardItemSchema,
+  listItemsQuerySchema,
+  moveItemSchema,
+  updateItemSchema,
+  versionSchema,
+} from '@foton/shared';
 import type { FastifyInstance } from 'fastify';
 import { tx } from '../db';
 import { unprocessable } from '../errors';
-import { requireBoard, requireItem } from '../lib/authz';
+import { requireBoard, requireItem, requireProject } from '../lib/authz';
 import { uuidParam } from '../lib/http';
 import {
   createItem,
   deleteItem,
+  discardItem,
   getItem,
+  listProjectItems,
   moveItem,
   restoreItem,
+  undiscardItem,
   updateItem,
 } from '../services/items';
 
@@ -69,6 +79,32 @@ export async function itemRoutes(app: FastifyInstance) {
     return tx(app.db, async (client) => {
       await requireItem(client, request.userId, itemId, 'member');
       return restoreItem(client, request.userId, itemId);
+    });
+  });
+
+  /** Visão de lista: itens do projeto (ou de um quadro) com os filtros do quadro. */
+  app.get('/projects/:id/items', async (request) => {
+    const projectId = uuidParam(request.params);
+    const query = listItemsQuerySchema.parse(request.query);
+    await requireProject(app.db, request.userId, projectId, 'viewer');
+    return listProjectItems(app.db, projectId, query);
+  });
+
+  app.post('/items/:id/discard', async (request) => {
+    const itemId = uuidParam(request.params);
+    const input = discardItemSchema.parse(request.body);
+    return tx(app.db, async (client) => {
+      await requireItem(client, request.userId, itemId, 'member');
+      return discardItem(client, request.userId, itemId, input);
+    });
+  });
+
+  app.post('/items/:id/undiscard', async (request) => {
+    const itemId = uuidParam(request.params);
+    const { version } = versionSchema.parse(request.body);
+    return tx(app.db, async (client) => {
+      await requireItem(client, request.userId, itemId, 'member');
+      return undiscardItem(client, request.userId, itemId, version);
     });
   });
 }
