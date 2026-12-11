@@ -1,8 +1,9 @@
 import { hasProjectRole, type WorkItem } from '@foton/shared';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useBoard, useBoards, useOrg, useProject, useProjectMembers } from '../api/queries';
 import { useMe } from '../auth/AuthContext';
+import { Icon } from '../components/icons';
 import { Layout } from '../components/Layout';
 import { useToast } from '../components/Toast';
 import { ErrorBox } from '../components/ui';
@@ -43,8 +44,8 @@ export function BoardPage() {
   const navigate = useNavigate();
   const board = useBoard(boardId);
   const projectId = board.data?.projectId;
-  const project = useProject(projectId ?? '');
-  const org = useOrg(project.data?.organizationId ?? '');
+  const project = useProject(projectId);
+  const org = useOrg(project.data?.organizationId);
   const boards = useBoards(projectId);
   const members = useProjectMembers(projectId);
   const actions = useBoardActions(boardId);
@@ -83,6 +84,19 @@ export function BoardPage() {
   return (
     <Layout
       full
+      context={{ projectId, boardId }}
+      actions={
+        board.data && hasProjectRole(board.data.myRole, 'admin') ? (
+          <Link
+            to={`/b/${boardId}/configuracoes`}
+            className="icon-button"
+            aria-label="Configurar quadro"
+            title="Configurar quadro"
+          >
+            <Icon name="settings" />
+          </Link>
+        ) : undefined
+      }
       crumbs={[
         {
           label: org.data?.name ?? '…',
@@ -94,20 +108,6 @@ export function BoardPage() {
     >
       <div className="board-toolbar">
         <h1>{board.data?.name ?? <span className="skeleton skeleton-inline" />}</h1>
-        {boards.data && boards.data.filter((b) => !b.archived).length > 1 && (
-          <label className="board-switch">
-            <span className="visually-hidden">Trocar de quadro</span>
-            <select value={boardId} onChange={(e) => navigate(`/b/${e.target.value}`)}>
-              {boards.data
-                .filter((b) => !b.archived)
-                .map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-        )}
         {board.data && (
           <span className="muted">
             {board.data.items.length} itens

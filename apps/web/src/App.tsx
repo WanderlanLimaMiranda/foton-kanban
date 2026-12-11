@@ -36,7 +36,9 @@ export function App() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/o/:orgId" element={<OrgPage />} />
+      <Route path="/o/:orgId/componentes" element={<OrgPage secao="componentes" />} />
       <Route path="/p/:projectId" element={<ProjectPage />} />
+      <Route path="/p/:projectId/equipe" element={<ProjectPage secao="equipe" />} />
       <Route path="/b/:boardId" element={<BoardPage />} />
       <Route path="/login" element={<Navigate to={back} replace />} />
       <Route path="/register" element={<Navigate to="/" replace />} />

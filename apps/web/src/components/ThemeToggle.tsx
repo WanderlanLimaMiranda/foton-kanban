@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { salvarTema, temaSalvo, type Tema } from '../theme';
+import { savePreferences } from './preferences';
 
 export function ThemeToggle() {
   const [tema, setTema] = useState<Tema>(temaSalvo);
@@ -12,6 +13,7 @@ export function ThemeToggle() {
       title={`Usar tema ${proximo}`}
       onClick={() => {
         salvarTema(proximo);
+        savePreferences({ theme: proximo });
         setTema(proximo);
       }}
     >

@@ -266,14 +266,284 @@ textarea {
 /* Estrutura --------------------------------------------------------------- */
 
 .app {
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
   min-height: 100vh;
+}
+.app.menu-recolhido {
+  grid-template-columns: 68px minmax(0, 1fr);
+}
+.principal {
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
-.app-full {
+.app-full .principal {
   height: 100vh;
 }
 
+/* Menu lateral (como .lateral do tema) */
+.lateral {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 12px;
+  background: var(--superficie);
+  border-right: 1px solid var(--borda);
+  z-index: 20;
+  min-width: 0;
+}
+.marca-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding-left: 6px;
+}
+.lateral.recolhida .marca-linha {
+  justify-content: center;
+  padding-left: 0;
+}
+.lateral .recolher {
+  color: var(--texto-3);
+}
+.area-wrap {
+  position: relative;
+}
+.area {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie-2);
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.area:hover {
+  border-color: var(--borda-forte);
+}
+.lateral.recolhida .area {
+  justify-content: center;
+  padding: 10px 0;
+}
+.ponto {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--primaria);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primaria) 18%, transparent);
+}
+.area-texto {
+  flex: 1;
+  min-width: 0;
+}
+.area-texto small {
+  display: block;
+  color: var(--texto-3);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.area-texto strong {
+  display: block;
+  font: 600 13px var(--titulo);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.area .ic-sm {
+  color: var(--texto-3);
+}
+.area-menu,
+.pe-menu {
+  position: absolute;
+  left: 0;
+  z-index: 30;
+  min-width: 240px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra-flutuante);
+  display: flex;
+  flex-direction: column;
+}
+.area-menu {
+  top: calc(100% + 4px);
+  width: max(100%, 240px);
+}
+.pe-menu {
+  bottom: calc(100% + 4px);
+}
+.area-menu-titulo {
+  margin: 6px 8px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--texto-3);
+}
+.area-menu a,
+.pe-menu a,
+.pe-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--raio-sm);
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+}
+.area-menu a:hover,
+.pe-menu a:hover,
+.pe-menu button:hover {
+  background: var(--superficie-2);
+}
+.area-menu a.atual {
+  color: var(--primaria);
+  font-weight: 600;
+}
+.nav-grupos {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+.grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.grupo h3 {
+  margin: 0;
+  padding: 0 10px 6px;
+  font: 600 11px var(--corpo);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--texto-3);
+}
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: var(--raio-sm);
+  color: var(--texto-2);
+  font-weight: 500;
+  text-decoration: none;
+}
+.nav-item:hover {
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+.nav-item.ativo {
+  background: var(--primaria-suave);
+  color: var(--primaria);
+}
+.nav-item.ativo::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--primaria);
+}
+.nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contagem {
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--superficie-2);
+  color: var(--texto-2);
+  border-radius: 999px;
+  padding: 0 7px;
+}
+.nav-item.ativo .contagem {
+  background: var(--superficie);
+}
+.lateral.recolhida .nav-item {
+  justify-content: center;
+  padding: 7px 0;
+}
+.lateral.recolhida .nav-label,
+.lateral.recolhida .contagem {
+  display: none;
+}
+.pe {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--borda);
+}
+.pe-usuario {
+  position: relative;
+}
+.pe-cartao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--raio-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pe-cartao:hover {
+  background: var(--superficie-2);
+}
+.lateral.recolhida .pe-cartao {
+  justify-content: center;
+}
+.pe-texto {
+  min-width: 0;
+}
+.pe-texto strong,
+.pe-texto small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pe-texto small {
+  color: var(--texto-3);
+  font-size: 11px;
+}
+
+/* Barra superior (como .topo do tema) */
 .topbar {
   display: flex;
   align-items: center;
@@ -319,22 +589,27 @@ textarea {
 .crumbs {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 6px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   font-size: 13px;
   color: var(--texto-3);
 }
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.crumb > a,
+.crumb > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .crumb [aria-current='page'] {
   color: var(--texto);
   font-weight: 600;
-}
-.crumb {
-  display: inline-flex;
-  gap: 0.4rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .crumbs a {
   color: var(--texto-2);
@@ -342,18 +617,125 @@ textarea {
 .crumbs a:hover {
   color: var(--texto);
 }
-.topbar-user {
+.comando {
+  flex: 0 1 360px;
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 10px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  background: var(--superficie);
+  color: var(--texto-3);
+  font: inherit;
+  cursor: pointer;
 }
-.topbar-user .icon-button {
-  width: 36px;
-  height: 36px;
+.comando:hover {
+  border-color: var(--borda-forte);
+}
+.comando span {
+  flex: 1;
+  text-align: left;
+}
+kbd {
+  font: 500 11px var(--corpo);
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  padding: 1px 6px;
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+.topbar-acoes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.topbar-acoes .icon-button {
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
   color: var(--texto-2);
   font-size: 1.05rem;
+}
+.topbar .so-celular,
+.abas-celular {
+  display: none;
+}
+.veu {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--veu);
+}
+
+/* Busca global */
+.paleta {
+  margin: 12vh auto auto;
+  width: min(620px, calc(100vw - 2rem));
+  padding: 0;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--sombra-flutuante);
+}
+.paleta::backdrop {
+  background: var(--veu);
+}
+.paleta-campo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--borda);
+  color: var(--texto-3);
+}
+.paleta-campo input {
+  flex: 1;
+  border: 0;
+  box-shadow: none !important;
+  background: transparent;
+  font-size: 15px;
+  padding: 6px 0;
+}
+.paleta-lista {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.paleta-lista li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--raio-sm);
+  cursor: pointer;
+  color: var(--texto-2);
+}
+.paleta-lista li.ativo {
+  background: var(--primaria-suave);
+  color: var(--primaria);
+}
+.paleta-rotulo {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto);
+  font-weight: 500;
+}
+.paleta-lista small {
+  color: var(--texto-3);
+  white-space: nowrap;
+}
+.paleta-lista li.paleta-vazio {
+  cursor: default;
+  color: var(--texto-3);
 }
 
 .main {
@@ -361,6 +743,72 @@ textarea {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+@media (max-width: 767px) {
+  .app,
+  .app.menu-recolhido {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lateral {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: min(300px, 86vw);
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    z-index: 50;
+    box-shadow: var(--sombra-flutuante);
+  }
+  .gaveta-aberta .lateral {
+    transform: none;
+  }
+  .topbar .so-celular {
+    display: inline-grid;
+  }
+  .topbar {
+    padding: 0 0.5rem;
+    gap: 0.5rem;
+  }
+  .comando {
+    display: none;
+  }
+  .crumb:not(:last-child) {
+    display: none;
+  }
+  .topbar-acoes {
+    margin-left: auto;
+  }
+  .abas-celular {
+    position: sticky;
+    bottom: 0;
+    z-index: 15;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--superficie) 94%, transparent);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--borda);
+  }
+  .abas-celular a,
+  .abas-celular button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-height: 50px;
+    justify-content: center;
+    border: 0;
+    background: none;
+    color: var(--texto-3);
+    font: 500 11px var(--corpo);
+    text-decoration: none;
+  }
+  .abas-celular [aria-current='page'] {
+    color: var(--primaria);
+    font-weight: 600;
+  }
 }
 
 .page {
@@ -998,10 +1446,6 @@ textarea {
   :root {
     --column-width: 84vw;
   }
-  .topbar-name,
-  .brand span {
-    display: none;
-  }
   .item-form {
     grid-template-columns: 1fr;
   }
@@ -1617,4 +2061,8 @@ li:focus-within > .row-actions {
 }
 .icon-button:hover {
   color: var(--texto);
+}
+.ic-sm {
+  width: 14px;
+  height: 14px;
 }

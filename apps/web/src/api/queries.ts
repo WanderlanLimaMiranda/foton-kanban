@@ -10,6 +10,8 @@ import type {
   Project,
   ProjectMember,
   WorkItemLink,
+  WorkItemListEntry,
+  WorkItemRef,
 } from '@foton/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, apiAll } from './client';
@@ -23,6 +25,9 @@ export const keys = {
   projectMembers: (id: string) => ['project', id, 'members'] as const,
   boards: (projectId: string) => ['project', projectId, 'boards'] as const,
   board: (id: string) => ['board', id] as const,
+  projectItems: (projectId: string, query: string) =>
+    ['project', projectId, 'items', query] as const,
+  search: (projectId: string, q: string) => ['project', projectId, 'search', q] as const,
   item: (id: string) => ['item', id] as const,
   itemPart: (id: string, part: 'comments' | 'checklist' | 'links' | 'attachments' | 'history') =>
     ['item', id, part] as const,
@@ -30,20 +35,29 @@ export const keys = {
 
 export const useOrgs = () =>
   useQuery({ queryKey: keys.orgs, queryFn: () => apiAll<Organization>('/organizations') });
-export const useOrg = (id: string) =>
-  useQuery({ queryKey: keys.org(id), queryFn: () => api<Organization>(`/organizations/${id}`) });
+export const useOrg = (id: string | undefined) =>
+  useQuery({
+    queryKey: keys.org(id ?? ''),
+    queryFn: () => api<Organization>(`/organizations/${id}`),
+    enabled: Boolean(id),
+  });
 export const useOrgMembers = (id: string) =>
   useQuery({
     queryKey: keys.orgMembers(id),
     queryFn: () => apiAll<OrgMember>(`/organizations/${id}/members`),
   });
-export const useProjects = (orgId: string) =>
+export const useProjects = (orgId: string | undefined) =>
   useQuery({
-    queryKey: keys.projects(orgId),
+    queryKey: keys.projects(orgId ?? ''),
     queryFn: () => apiAll<Project>(`/organizations/${orgId}/projects`),
+    enabled: Boolean(orgId),
   });
-export const useProject = (id: string) =>
-  useQuery({ queryKey: keys.project(id), queryFn: () => api<Project>(`/projects/${id}`) });
+export const useProject = (id: string | undefined) =>
+  useQuery({
+    queryKey: keys.project(id ?? ''),
+    queryFn: () => api<Project>(`/projects/${id}`),
+    enabled: Boolean(id),
+  });
 export const useProjectMembers = (id: string | undefined) =>
   useQuery({
     queryKey: keys.projectMembers(id ?? ''),
@@ -56,8 +70,33 @@ export const useBoards = (projectId: string | undefined) =>
     queryFn: () => apiAll<BoardSummary>(`/projects/${projectId}/boards`),
     enabled: Boolean(projectId),
   });
-export const useBoard = (id: string) =>
-  useQuery({ queryKey: keys.board(id), queryFn: () => api<Board>(`/boards/${id}`) });
+export const useBoard = (id: string | undefined) =>
+  useQuery({
+    queryKey: keys.board(id ?? ''),
+    queryFn: () => api<Board>(`/boards/${id}`),
+    enabled: Boolean(id),
+  });
+
+/** Lista paginada de itens do projeto; `query` já vem em formato de URL (filtros + status). */
+export const useProjectItems = (projectId: string, query: string) =>
+  useInfiniteQuery({
+    queryKey: keys.projectItems(projectId, query),
+    initialPageParam: null as number | null,
+    queryFn: ({ pageParam }) =>
+      api<{ data: WorkItemListEntry[]; nextCursor: number | null }>(
+        `/projects/${projectId}/items?${query}${pageParam ? `&cursor=${pageParam}` : ''}`,
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+  });
+
+export const useItemSearch = (projectId: string | undefined, q: string) =>
+  useQuery({
+    queryKey: keys.search(projectId ?? '', q),
+    queryFn: () =>
+      list<WorkItemRef>(`/projects/${projectId}/search?q=${encodeURIComponent(q)}&limit=8`),
+    enabled: Boolean(projectId) && q.trim().length > 0,
+    staleTime: 10_000,
+  });
 
 const list = <T>(path: string) => api<{ data: T[] }>(path).then((r) => r.data);
 
