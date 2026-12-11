@@ -89,6 +89,8 @@ export interface BoardSummary {
   projectId: string;
   name: string;
   archived: boolean;
+  /** Itens vivos no quadro (sem excluídos e descartados); presente na listagem de quadros. */
+  itemCount?: number;
 }
 
 export interface BoardColumn {

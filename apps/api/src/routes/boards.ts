@@ -21,7 +21,11 @@ export async function boardRoutes(app: FastifyInstance) {
     await requireProject(app.db, request.userId, projectId, 'viewer');
     const page = pageParams(request.query);
     const { rows } = await app.db.query<BoardRow>(
-      `SELECT id, project_id, name, archived FROM boards
+      `SELECT id, project_id, name, archived,
+              (SELECT count(*)::int FROM work_items wi
+                WHERE wi.board_id = boards.id AND wi.deleted_at IS NULL AND wi.discarded_at IS NULL)
+                AS item_count
+         FROM boards
         WHERE project_id = $1 AND ($2::text IS NULL OR (name, id) > ($2, $3::uuid))
         ORDER BY name, id LIMIT $4`,
       [projectId, page.after?.key ?? null, page.after?.id ?? null, page.limit + 1],

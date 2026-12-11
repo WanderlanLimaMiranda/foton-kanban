@@ -16,6 +16,7 @@ export interface BoardRow {
   project_id: string;
   name: string;
   archived: boolean;
+  item_count?: number;
 }
 
 export const toBoardSummary = (r: BoardRow): BoardSummary => ({
@@ -23,6 +24,7 @@ export const toBoardSummary = (r: BoardRow): BoardSummary => ({
   projectId: r.project_id,
   name: r.name,
   archived: r.archived,
+  ...(r.item_count !== undefined ? { itemCount: r.item_count } : {}),
 });
 
 /** Cria um quadro com as oito colunas padrão e a raia padrão. */
