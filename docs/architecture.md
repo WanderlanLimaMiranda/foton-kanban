@@ -18,8 +18,9 @@ organizations ─┬─ memberships (componentes: org_role admin|member)
                └─ projects ─┬─ project_members (equipe: viewer|member|admin)
                             └─ boards ─┬─ board_columns (estado, WIP, divisão Fazendo/Feito)
                                        ├─ swimlanes (padrão e expedite)
-                                       └─ work_items ─ links, comentários, anexos, tarefas,
+                                       └─ work_items ─ links, comentários, anexos,
                                                        activity_log, column_transitions
+                                          (tarefas são work_items filhos, ligados por um link "parent")
 ```
 
 Decisões do prompt v2 aplicadas:
@@ -30,7 +31,13 @@ Decisões do prompt v2 aplicadas:
 - A chave do item (`KB-12`) usa uma sequência por projeto (`projects.item_seq`).
 - Itens podem ser transferidos entre quadros do mesmo projeto; links só entre itens do mesmo projeto e
   gravados em um sentido.
-- Todos os tipos de item são aceitos em qualquer quadro.
+- História, bug, feature e épico são aceitos em qualquer quadro.
+- Tarefas seguem o Azure Boards: são filhas de uma história ou bug e aparecem como lista de tarefas no
+  cartão do pai, sem coluna, raia nem posição. Têm estado próprio (`task_state`: Novo, Ativo, Fechado),
+  atividade e horas (estimativa original, trabalho restante, trabalho concluído). O pai soma as horas
+  das filhas.
+- Estimativa por tipo: a história não tem estimativa própria (vem das horas das tarefas); o bug tem
+  Pontos de História e horas; feature e épico têm Esforço. Restrições `CHECK` no banco garantem isso.
 
 ### Integridade no banco
 

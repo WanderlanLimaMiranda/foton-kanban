@@ -5,8 +5,24 @@ Quadro Kanban para equipes de desenvolvimento, inspirado no Azure Boards.
 Hierarquia: **Organização → Projeto (equipe = pessoas vinculadas) → Quadros → Itens de trabalho.**
 Uma pessoa existe na organização (componente) e pode estar em vários projetos, com papéis diferentes em cada um.
 
-Estado da entrega: **fase 1** (base, autenticação, organizações, projetos com equipe, quadros, itens e
-quadro com arrastar e soltar). As fases seguintes estão no prompt v2.
+Itens de trabalho como no Azure Boards (processo Agile): **épico**, **feature**, **história**, **bug**
+e **tarefa**. As tarefas são filhas de uma história ou bug e aparecem como lista de tarefas no cartão do
+pai, com estado próprio (Novo, Ativo, Fechado), atividade e horas (estimativa original, trabalho
+restante, trabalho concluído). A história não tem estimativa própria: soma as horas das tarefas. O bug
+tem Pontos de História e horas; feature e épico têm Esforço.
+
+Estado da entrega:
+
+- **Fase 1:** base, autenticação, organizações, projetos com equipe, quadros, itens e quadro com
+  arrastar e soltar.
+- **Fase 2:** detalhe do item (comentários com menções, anexos, vínculos, histórico, transferência
+  entre quadros).
+- **Fase 3:** menu lateral, busca (Ctrl+K), configurações de conta, organização, projeto e quadro
+  (colunas, raias, cartões e regras de cor, pontos de compromisso e de entrega), filtros, lista de itens
+  e descarte de opções do upstream.
+- **Tarefas como no Azure Boards:** lista de tarefas no cartão, horas na tarefa e soma no pai.
+
+As fases seguintes estão no prompt v2.
 
 ## Requisitos
 
