@@ -1,3 +1,5 @@
+import type { BoardSettings } from './config';
+
 export const ORG_ROLES = ['admin', 'member'] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];
 
@@ -40,8 +42,20 @@ export interface UserSummary {
   avatarUrl: string | null;
 }
 
+export const THEMES = ['claro', 'escuro'] as const;
+export type Theme = (typeof THEMES)[number];
+
+/** Preferências da pessoa, guardadas no servidor para valer em qualquer aparelho. */
+export interface UserPreferences {
+  theme?: Theme;
+  /** Quadro aberto ao entrar no sistema. */
+  homeBoardId?: string | null;
+  sidebarCollapsed?: boolean;
+}
+
 export interface Me extends UserSummary {
   organizations: Array<{ id: string; name: string; slug: string; role: OrgRole }>;
+  preferences: UserPreferences;
 }
 
 export interface Organization {
@@ -124,15 +138,32 @@ export interface WorkItem {
   columnEnteredAt: string;
   commentCount: number;
   attachmentCount: number;
+  checklistDone: number;
+  checklistTotal: number;
+  /** Opção descartada no upstream: fora do quadro, sem contar como concluída nem excluída. */
+  discardedAt: string | null;
+  discardReason: string | null;
   version: number;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
 }
 
+/** Linha da visão de lista: o item com o quadro e a coluna onde está. */
+export interface WorkItemListEntry extends WorkItem {
+  boardName: string;
+  columnName: string;
+  state: ColumnState;
+}
+
 export interface Board extends BoardSummary {
   projectKey: string;
   myRole: ProjectRole;
+  /** Primeira coluna do downstream; as anteriores são o upstream. */
+  commitmentColumnId: string | null;
+  /** Coluna em que o trabalho conta como entregue. */
+  deliveryColumnId: string | null;
+  settings: BoardSettings;
   columns: BoardColumn[];
   swimlanes: Swimlane[];
   items: WorkItem[];

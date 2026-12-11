@@ -1,5 +1,14 @@
 import { z } from 'zod';
-import { LINK_RELATIONS, ORG_ROLES, PROJECT_ROLES, WORK_ITEM_TYPES } from './domain';
+import { boardSettingsSchema } from './config';
+import {
+  COLUMN_STATES,
+  LINK_RELATIONS,
+  ORG_ROLES,
+  PROJECT_ROLES,
+  SWIMLANE_KINDS,
+  THEMES,
+  WORK_ITEM_TYPES,
+} from './domain';
 
 const id = z.string().uuid();
 const trimmed = (max: number) => z.string().trim().min(1).max(max);
@@ -67,7 +76,82 @@ export type AddProjectMemberInput = z.infer<typeof addProjectMemberSchema>;
 export const updateProjectMemberSchema = z.object({ role: z.enum(PROJECT_ROLES) });
 
 export const createBoardSchema = z.object({ name: trimmed(120) });
-export const updateBoardSchema = z.object({ name: trimmed(120), archived: z.boolean() }).partial();
+export const updateBoardSchema = z
+  .object({
+    name: trimmed(120),
+    archived: z.boolean(),
+    commitmentColumnId: id.nullable(),
+    deliveryColumnId: id.nullable(),
+    settings: boardSettingsSchema,
+  })
+  .partial();
+export type UpdateBoardInput = z.infer<typeof updateBoardSchema>;
+
+const wipFields = {
+  wipLimit: z.number().int().min(1).max(999).nullable(),
+  wipHard: z.boolean(),
+  wipPolicy: z.string().trim().max(2000).nullable(),
+  definitionOfDone: z.string().trim().max(2000).nullable(),
+};
+
+export const createColumnSchema = z.object({
+  name: trimmed(80),
+  state: z.enum(COLUMN_STATES).default('in_progress'),
+  isSplit: z.boolean().default(false),
+  /** Posição de inserção (índice); sem ela, a coluna entra antes da última. */
+  index: z.number().int().min(0).optional(),
+  wipLimit: wipFields.wipLimit.optional(),
+  wipHard: wipFields.wipHard.optional(),
+  wipPolicy: wipFields.wipPolicy.optional(),
+  definitionOfDone: wipFields.definitionOfDone.optional(),
+});
+export type CreateColumnInput = z.infer<typeof createColumnSchema>;
+
+export const updateColumnSchema = z
+  .object({ name: trimmed(80), state: z.enum(COLUMN_STATES), isSplit: z.boolean(), ...wipFields })
+  .partial();
+export type UpdateColumnInput = z.infer<typeof updateColumnSchema>;
+
+/** Nova ordem completa: todos os ids das colunas (ou raias) do quadro. */
+export const reorderSchema = z.object({ ids: z.array(id).min(1).max(100) });
+
+export const deleteWithTargetSchema = z.object({ moveTo: id.optional() });
+
+export const createSwimlaneSchema = z.object({
+  name: trimmed(80),
+  kind: z.enum(SWIMLANE_KINDS).default('standard'),
+});
+export const updateSwimlaneSchema = z
+  .object({ name: trimmed(80), kind: z.enum(SWIMLANE_KINDS), isDefault: z.literal(true) })
+  .partial();
+export type UpdateSwimlaneInput = z.infer<typeof updateSwimlaneSchema>;
+
+export const discardItemSchema = z.object({
+  version: z.number().int().min(1),
+  reason: trimmed(500),
+});
+export type DiscardItemInput = z.infer<typeof discardItemSchema>;
+
+export const versionSchema = z.object({ version: z.number().int().min(1) });
+
+export const updateMeSchema = z
+  .object({
+    name: trimmed(120),
+    preferences: z
+      .object({
+        theme: z.enum(THEMES),
+        homeBoardId: id.nullable(),
+        sidebarCollapsed: z.boolean(),
+      })
+      .partial(),
+  })
+  .partial();
+export type UpdateMeInput = z.infer<typeof updateMeSchema>;
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(8).max(200),
+});
 
 export const createItemSchema = z.object({
   title: trimmed(255),
