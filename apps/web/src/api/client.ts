@@ -52,9 +52,22 @@ interface Options {
   body?: unknown;
 }
 
+/**
+ * Monta a URL da API recusando caminhos que saiam do recurso pedido. Ids vêm da URL da página
+ * (useParams já decodifica %2F), então um link forjado como /o/x%2F..%2F..%2Fme poderia
+ * redirecionar a requisição autenticada para outro endpoint.
+ */
+export function apiUrl(path: string): string {
+  const pathname = path.split('?')[0]!;
+  if (/(^|\/)\.{1,2}(\/|$)|\\|%2e|%2f|%5c/i.test(pathname) || pathname.includes('#')) {
+    throw new ApiError(400, 'invalid_path', 'Endereço inválido.');
+  }
+  return `/api/v1${path}`;
+}
+
 export async function api<T>(path: string, { method = 'GET', body }: Options = {}): Promise<T> {
   const send = () =>
-    fetch(`/api/v1${path}`, {
+    fetch(apiUrl(path), {
       method,
       credentials: 'include',
       headers: {
@@ -120,7 +133,7 @@ export async function apiAll<T>(path: string): Promise<T[]> {
  */
 async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const send = () =>
-    fetch(`/api/v1${path}`, {
+    fetch(apiUrl(path), {
       ...init,
       credentials: 'include',
       headers: {
