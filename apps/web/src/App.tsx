@@ -3,6 +3,7 @@ import { useAuth } from './auth/AuthContext';
 import { BoardPage } from './board/BoardPage';
 import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
+import { ItemsPage } from './pages/ItemsPage';
 import { OrgPage } from './pages/OrgPage';
 import { ProjectPage } from './pages/ProjectPage';
 import { AccountSettings } from './settings/AccountSettings';
@@ -42,6 +43,7 @@ export function App() {
       <Route path="/o/:orgId" element={<OrgPage />} />
       <Route path="/o/:orgId/componentes" element={<OrgPage secao="componentes" />} />
       <Route path="/p/:projectId" element={<ProjectPage />} />
+      <Route path="/p/:projectId/itens" element={<ItemsPage />} />
       <Route path="/p/:projectId/equipe" element={<ProjectPage secao="equipe" />} />
       <Route path="/b/:boardId" element={<BoardPage />} />
       <Route path="/configuracoes/conta" element={<AccountSettings />} />
