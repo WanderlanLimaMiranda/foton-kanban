@@ -17,7 +17,6 @@
     "down": "docker compose down",
     "logs": "docker compose logs -f",
     "migrate": "docker compose exec api npm run migrate",
-    "seed": "docker compose exec api npm run seed",
     "dev:db": "docker compose up -d --wait db",
     "dev:api": "npm run dev -w @foton/api",
     "dev:web": "npm run dev -w @foton/web",

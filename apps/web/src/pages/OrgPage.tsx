@@ -55,16 +55,24 @@ function CreateProjectForm({ orgId }: { orgId: string }) {
           onChange={(e) =>
             setKey(
               e.target.value
+                .normalize('NFD')
                 .toUpperCase()
                 .replace(/[^A-Z0-9]/g, '')
+                .replace(/^[0-9]+/, '')
                 .slice(0, 10),
             )
           }
           required
           placeholder="PC"
+          minLength={2}
+          maxLength={10}
+          title="De 2 a 10 letras ou números, começando por letra. Ex.: PC"
           aria-describedby="key-help"
         />
-        <small id="key-help">Prefixo dos itens, ex.: PC-12.</small>
+        <small id="key-help" className="muted">
+          Prefixo dos itens (ex.: PC-12): de 2 a 10 letras ou números, começando por letra. Não muda
+          depois.
+        </small>
       </label>
       <button
         className="button primary"

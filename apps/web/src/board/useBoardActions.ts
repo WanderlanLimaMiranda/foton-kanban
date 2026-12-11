@@ -64,6 +64,42 @@ export function useBoardActions(boardId: string) {
     [boardId, key, queryClient],
   );
 
+  /** Tarefa nova na checklist do cartão. */
+  const createTask = useCallback(
+    async (parent: WorkItem, title: string) => {
+      try {
+        await api<WorkItem>(`/items/${parent.id}/tasks`, { method: 'POST', body: { title } });
+      } catch (err) {
+        toast(errorMessage(err), 'error');
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: key });
+        void queryClient.invalidateQueries({ queryKey: keys.item(parent.id) });
+      }
+    },
+    [key, queryClient, toast],
+  );
+
+  /** Marca a tarefa como fechada (Closed) ou a reabre (New). */
+  const toggleTask = useCallback(
+    async (task: WorkItem, closed: boolean) => {
+      const snapshot = queryClient.getQueryData<Board>(key);
+      const taskState = closed ? 'closed' : 'new';
+      if (snapshot) queryClient.setQueryData(key, replaceItem(snapshot, { ...task, taskState }));
+      try {
+        await api<WorkItem>(`/items/${task.id}`, {
+          method: 'PATCH',
+          body: { version: task.version, taskState },
+        });
+      } catch (err) {
+        handleConflict(err, snapshot);
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: key });
+        void queryClient.invalidateQueries({ queryKey: ['item'] });
+      }
+    },
+    [handleConflict, key, queryClient],
+  );
+
   const updateItem = useCallback(
     async (item: WorkItem, changes: Record<string, unknown>) => {
       const snapshot = queryClient.getQueryData<Board>(key);
@@ -74,6 +110,11 @@ export function useBoardActions(boardId: string) {
         });
         queryClient.setQueryData<Board>(key, (b) => (b ? replaceItem(b, updated) : b));
         void queryClient.invalidateQueries({ queryKey: keys.item(item.id) });
+        // Horas e estado da tarefa mudam o rollup e a checklist do pai.
+        if (updated.type === 'task') {
+          void queryClient.invalidateQueries({ queryKey: key });
+          void queryClient.invalidateQueries({ queryKey: ['item'] });
+        }
         return updated;
       } catch (err) {
         handleConflict(err, snapshot);
@@ -87,8 +128,16 @@ export function useBoardActions(boardId: string) {
     async (item: WorkItem) => {
       await api(`/items/${item.id}`, { method: 'DELETE' });
       queryClient.setQueryData<Board>(key, (b) =>
-        b ? { ...b, items: b.items.filter((i) => i.id !== item.id) } : b,
+        b
+          ? {
+              ...b,
+              items: b.items.filter((i) => i.id !== item.id),
+              tasks: b.tasks.filter((t) => t.id !== item.id),
+            }
+          : b,
       );
+      void queryClient.invalidateQueries({ queryKey: key });
+      void queryClient.invalidateQueries({ queryKey: ['item'] });
       toast(`${item.key} excluído.`, 'info', {
         label: 'Desfazer',
         onClick: async () => {
@@ -167,5 +216,14 @@ export function useBoardActions(boardId: string) {
     [handleConflict, key, queryClient, toast],
   );
 
-  return { moveItem, createItem, updateItem, deleteItem, transferItem, discardItem };
+  return {
+    moveItem,
+    createItem,
+    createTask,
+    toggleTask,
+    updateItem,
+    deleteItem,
+    transferItem,
+    discardItem,
+  };
 }

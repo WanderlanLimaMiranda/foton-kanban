@@ -48,7 +48,7 @@ export const RULE_FIELD_LABELS: Record<RuleField, string> = {
   assignee: 'Responsável',
   tag: 'Tag',
   blocked: 'Bloqueado',
-  estimate: 'Estimativa',
+  estimate: 'Pontos de História / Esforço',
   staleDays: 'Dias parado',
   title: 'Título',
 };
@@ -99,11 +99,11 @@ export type CardField = (typeof CARD_FIELDS)[number];
 export const CARD_FIELD_LABELS: Record<CardField, string> = {
   assignee: 'Responsável',
   tags: 'Tags',
-  estimate: 'Estimativa',
+  estimate: 'Pontos de História / Esforço',
   priority: 'Prioridade',
   stale: 'Marcador de item parado',
   counts: 'Contagem de comentários e anexos',
-  checklist: 'Progresso da checklist (anotação)',
+  checklist: 'Lista de tarefas',
 };
 
 const fieldsShape = Object.fromEntries(CARD_FIELDS.map((f) => [f, z.boolean()])) as Record<

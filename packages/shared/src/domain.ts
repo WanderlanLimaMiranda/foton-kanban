@@ -9,6 +9,68 @@ export type ProjectRole = (typeof PROJECT_ROLES)[number];
 export const WORK_ITEM_TYPES = ['story', 'bug', 'task', 'feature', 'epic'] as const;
 export type WorkItemType = (typeof WORK_ITEM_TYPES)[number];
 
+/** Tipos que viram cartão no quadro. A tarefa aparece só na checklist do cartão pai. */
+export const BOARD_ITEM_TYPES = ['story', 'bug', 'feature', 'epic'] as const;
+export type BoardItemType = (typeof BOARD_ITEM_TYPES)[number];
+
+/** Tipos que recebem tarefas filhas (categoria de requisitos do processo Agile). */
+export const TASK_PARENT_TYPES = ['story', 'bug'] as const;
+
+/** Tipos com horas (estimativa original, trabalho restante, trabalho concluído). */
+export const HOURS_TYPES = ['task', 'bug'] as const;
+
+export const hasHours = (type: WorkItemType) => (HOURS_TYPES as readonly string[]).includes(type);
+export const hasEstimate = (type: WorkItemType) => ESTIMATE_LABELS[type] !== null;
+export const canHaveTasks = (type: WorkItemType) =>
+  (TASK_PARENT_TYPES as readonly string[]).includes(type);
+
+/**
+ * Campo de tamanho de cada tipo, gravado em estimate: Story Points no bug, Effort na feature e
+ * no épico. História e tarefa não têm: a estimativa fica nas horas das tarefas.
+ */
+export const ESTIMATE_LABELS: Record<WorkItemType, string | null> = {
+  story: null,
+  bug: 'Pontos de História',
+  feature: 'Esforço',
+  epic: 'Esforço',
+  task: null,
+};
+
+export const TASK_STATES = ['new', 'active', 'closed'] as const;
+export type TaskState = (typeof TASK_STATES)[number];
+
+export const TASK_STATE_LABELS: Record<TaskState, string> = {
+  new: 'Novo',
+  active: 'Ativo',
+  closed: 'Fechado',
+};
+
+/** Categoria do estado da tarefa, equivalente ao mapeamento das colunas. */
+export const TASK_STATE_CATEGORY: Record<TaskState, 'todo' | 'in_progress' | 'done'> = {
+  new: 'todo',
+  active: 'in_progress',
+  closed: 'done',
+};
+
+export const TASK_ACTIVITIES = [
+  'deployment',
+  'design',
+  'development',
+  'documentation',
+  'requirements',
+  'testing',
+] as const;
+export type TaskActivity = (typeof TASK_ACTIVITIES)[number];
+
+export const TASK_ACTIVITY_LABELS: Record<TaskActivity, string> = {
+  deployment: 'Implantação',
+  design: 'Design',
+  development: 'Desenvolvimento',
+  documentation: 'Documentação',
+  requirements: 'Requisitos',
+  testing: 'Teste',
+};
+
 export const COLUMN_STATES = ['todo', 'in_progress', 'done'] as const;
 export type ColumnState = (typeof COLUMN_STATES)[number];
 
@@ -123,14 +185,25 @@ export interface WorkItem {
   type: WorkItemType;
   title: string;
   description: string | null;
-  columnId: string;
+  /** Nulo na tarefa, que não ocupa coluna, raia nem posição no quadro. */
+  columnId: string | null;
   isColumnDone: boolean;
-  swimlaneId: string;
-  position: number;
+  swimlaneId: string | null;
+  position: number | null;
   priority: number;
   assignee: UserSummary | null;
   createdBy: string;
+  /** Story Points (história e bug) ou Effort (feature e épico). */
   estimate: number | null;
+  /** Horas da tarefa e do bug. */
+  originalEstimate: number | null;
+  remainingWork: number | null;
+  completedWork: number | null;
+  /** Só na tarefa. */
+  activity: TaskActivity | null;
+  taskState: TaskState | null;
+  /** Item pai, quando houver. */
+  parentId: string | null;
   blocked: boolean;
   blockedReason: string | null;
   tags: string[];
@@ -140,8 +213,12 @@ export interface WorkItem {
   columnEnteredAt: string;
   commentCount: number;
   attachmentCount: number;
-  checklistDone: number;
-  checklistTotal: number;
+  /** Tarefas filhas: total, fechadas e soma das horas (rollup). */
+  taskTotal: number;
+  taskDone: number;
+  taskRemainingWork: number;
+  taskCompletedWork: number;
+  taskOriginalEstimate: number;
   /** Opção descartada no upstream: fora do quadro, sem contar como concluída nem excluída. */
   discardedAt: string | null;
   discardReason: string | null;
@@ -150,6 +227,9 @@ export interface WorkItem {
   updatedAt: string;
   deletedAt: string | null;
 }
+
+/** Cartão do quadro: todo item que não é tarefa ocupa coluna, raia e posição. */
+export type BoardItem = WorkItem & { columnId: string; swimlaneId: string; position: number };
 
 /** Linha da visão de lista: o item com o quadro e a coluna onde está. */
 export interface WorkItemListEntry extends WorkItem {
@@ -168,7 +248,9 @@ export interface Board extends BoardSummary {
   settings: BoardSettings;
   columns: BoardColumn[];
   swimlanes: Swimlane[];
-  items: WorkItem[];
+  items: BoardItem[];
+  /** Tarefas filhas dos cartões, para a checklist de cada cartão. */
+  tasks: WorkItem[];
 }
 
 export interface ApiErrorBody {
@@ -240,14 +322,6 @@ export interface Attachment {
   sizeBytes: number;
   author: UserSummary;
   createdAt: string;
-}
-
-export interface ChecklistItem {
-  id: string;
-  itemId: string;
-  text: string;
-  done: boolean;
-  position: number;
 }
 
 export interface ActivityEntry {

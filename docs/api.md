@@ -98,9 +98,9 @@ Todas exigem admin do projeto e vão para a auditoria.
 
 | Método | Rota                    | Papel mínimo | Corpo                                                       |
 | ------ | ----------------------- | ------------ | ----------------------------------------------------------- |
-| POST   | `/boards/:id/items`     | member       | `{title, type?, description?, columnId?, swimlaneId?, priority?, assigneeId?, estimate?, tags?}`; vai para o fim da célula |
+| POST   | `/boards/:id/items`     | member       | `{title, type?, description?, columnId?, swimlaneId?, priority?, assigneeId?, estimate?, originalEstimate?, remainingWork?, completedWork?, tags?}`; `type` é `story`, `bug`, `feature` ou `epic` (tarefa nasce em `POST /items/:id/tasks`); vai para o fim da célula |
 | GET    | `/items/:id`            | viewer       |                                                             |
-| PATCH  | `/items/:id`            | member       | `{version, …campos}`                                        |
+| PATCH  | `/items/:id`            | member       | `{version, …campos}`; na tarefa também `taskState` e `activity` |
 | PATCH  | `/items/:id/move`       | member       | `{version, columnId, swimlaneId, isColumnDone?, index}`; `index` é a posição na célula de destino |
 | DELETE | `/items/:id`            | member       | exclusão lógica                                             |
 | POST   | `/items/:id/restore`    | member       | desfaz a exclusão                                           |
@@ -116,6 +116,31 @@ item). Ordena do mais novo para o mais antigo e devolve `{data, nextCursor}`; ca
 
 Todas as alterações de item devolvem o item com a nova `version`.
 
+### Estimativa e tarefas (como no Azure Boards)
+
+| Tipo       | Estimativa própria (`estimate`) | Horas (`originalEstimate`, `remainingWork`, `completedWork`) | Tarefas filhas |
+| ---------- | ------------------------------- | ---------------------------------------------------------------- | -------------- |
+| História   | não tem                         | não tem                                                          | sim            |
+| Bug        | Pontos de História              | sim                                                              | sim            |
+| Feature    | Esforço                         | não tem                                                          | não            |
+| Épico      | Esforço                         | não tem                                                          | não            |
+| Tarefa     | não tem                         | sim                                                              | não            |
+
+- A tarefa é filha de uma história ou bug e forma a lista de tarefas do cartão. Não ocupa coluna, raia
+  nem posição: `columnId`, `swimlaneId` e `position` vêm nulos, e mover, transferir ou descartar dá
+  422 `task_off_board`.
+- A tarefa tem estado próprio, `taskState`: `new` (Novo), `active` (Ativo) ou `closed` (Fechado).
+  Ativo preenche o início do trabalho; Fechado preenche a conclusão. Também tem `activity`:
+  `deployment`, `design`, `development`, `documentation`, `requirements` ou `testing`.
+- O pai traz a soma das tarefas: `taskTotal`, `taskDone`, `taskOriginalEstimate`,
+  `taskRemainingWork` e `taskCompletedWork`. Cada item traz `parentId`.
+- O quadro (`GET /boards/:id`) devolve os cartões em `items` e as tarefas em `tasks`.
+- Excluir ou transferir o pai leva as tarefas junto; restaurar o pai as traz de volta.
+- Erros: `estimate_not_allowed` (estimativa em história ou tarefa), `hours_not_allowed` (horas fora
+  de tarefa e bug), `invalid_task_parent` (pai que não é história nem bug), `task_cannot_be_parent`,
+  `task_type_change` (tarefa não muda de tipo, nem outro tipo vira tarefa) e `task_fields` (estado ou
+  atividade fora de tarefa). Ao mudar o tipo, campos que o novo tipo não tem são apagados.
+
 ## Detalhe do item
 
 | Método | Rota                              | Papel mínimo | Corpo / observação |
@@ -124,10 +149,8 @@ Todas as alterações de item devolvem o item com a nova `version`.
 | GET    | `/projects/:id/search?q&limit`    | viewer       | Busca por número (`12`, `KB-12`) ou título; até 50 resultados |
 | GET    | `/items/:id/comments`             | viewer       | |
 | POST   | `/items/:id/comments`             | member       | `{body, mentions?: uuid[]}`; menções só de membros do projeto |
-| GET    | `/items/:id/checklist`            | viewer       | |
-| POST   | `/items/:id/checklist`            | member       | `{text}`; entra no fim |
-| PATCH  | `/checklist/:id`                  | member       | `{text?, done?, index?}` |
-| DELETE | `/checklist/:id`                  | member       | |
+| GET    | `/items/:id/tasks`                | viewer       | Tarefas filhas (checklist do cartão) |
+| POST   | `/items/:id/tasks`                | member       | `{title, description?, priority?, assigneeId?, activity?, originalEstimate?, remainingWork?, completedWork?, tags?}`; só em história ou bug; nasce no estado Novo |
 | GET    | `/items/:id/links`                | viewer       | Cada vínculo vem com a relação vista do item pedido (`blocks` ↔ `blocked_by` etc.) |
 | POST   | `/items/:id/links`                | member       | `{relation, targetId}`; relações: `parent`, `child`, `related`, `blocks`, `blocked_by`, `duplicates`, `duplicated_by` |
 | DELETE | `/links/:id`                      | member       | |
@@ -137,7 +160,7 @@ Todas as alterações de item devolvem o item com a nova `version`.
 | DELETE | `/attachments/:id`                | member       | Só o autor ou um admin do projeto |
 | GET    | `/items/:id/history?limit&cursor` | viewer       | Mais recente primeiro; `{data, nextCursor}` |
 
-Vínculos, comentários, checklist e anexos também geram entradas no histórico do item.
+Vínculos, comentários, tarefas e anexos também geram entradas no histórico do item.
 
 ## Minha conta
 

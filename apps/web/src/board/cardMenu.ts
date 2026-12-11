@@ -16,6 +16,24 @@ export interface CardMenuActions {
 }
 
 export const CardMenuContext = createContext<CardMenuActions>({});
+
+/** Checklist de tarefas dos cartões (história e bug), como no Azure Boards. */
+export interface CardTasks {
+  byParent: Map<string, WorkItem[]>;
+  canEdit: boolean;
+  onToggle: (task: WorkItem, closed: boolean) => void;
+  onAdd: (parent: WorkItem, title: string) => Promise<void>;
+  onOpen: (task: WorkItem) => void;
+}
+
+export const CardTasksContext = createContext<CardTasks>({
+  byParent: new Map(),
+  canEdit: false,
+  onToggle: () => {},
+  onAdd: async () => {},
+  onOpen: () => {},
+});
+export const useCardTasks = () => useContext(CardTasksContext);
 export const useCardMenu = () => useContext(CardMenuContext);
 
 /** Configuração visual do quadro aplicada a cada cartão. */

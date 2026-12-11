@@ -1,5 +1,6 @@
 import {
   createItemSchema,
+  createTaskSchema,
   discardItemSchema,
   listItemsQuerySchema,
   moveItemSchema,
@@ -13,6 +14,8 @@ import { requireBoard, requireItem, requireProject } from '../lib/authz';
 import { uuidParam } from '../lib/http';
 import {
   createItem,
+  createTask,
+  listChildTasks,
   deleteItem,
   discardItem,
   getItem,
@@ -39,6 +42,23 @@ export async function itemRoutes(app: FastifyInstance) {
       return createItem(client, request.userId, access.projectId, boardId, input);
     });
     return reply.status(201).send(item);
+  });
+
+  // Tarefas filhas: a checklist do cartão de uma história ou bug.
+  app.get('/items/:id/tasks', async (request) => {
+    const itemId = uuidParam(request.params);
+    await requireItem(app.db, request.userId, itemId, 'viewer');
+    return { data: await listChildTasks(app.db, itemId) };
+  });
+
+  app.post('/items/:id/tasks', async (request, reply) => {
+    const parentId = uuidParam(request.params);
+    const input = createTaskSchema.parse(request.body);
+    const task = await tx(app.db, async (client) => {
+      await requireItem(client, request.userId, parentId, 'member');
+      return createTask(client, request.userId, parentId, input);
+    });
+    return reply.status(201).send(task);
   });
 
   app.get('/items/:id', async (request) => {

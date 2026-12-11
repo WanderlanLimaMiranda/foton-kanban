@@ -23,7 +23,8 @@ export async function boardRoutes(app: FastifyInstance) {
     const { rows } = await app.db.query<BoardRow>(
       `SELECT id, project_id, name, archived,
               (SELECT count(*)::int FROM work_items wi
-                WHERE wi.board_id = boards.id AND wi.deleted_at IS NULL AND wi.discarded_at IS NULL)
+                WHERE wi.board_id = boards.id AND wi.type <> 'task' AND wi.deleted_at IS NULL
+                  AND wi.discarded_at IS NULL)
                 AS item_count
          FROM boards
         WHERE project_id = $1 AND ($2::text IS NULL OR (name, id) > ($2, $3::uuid))

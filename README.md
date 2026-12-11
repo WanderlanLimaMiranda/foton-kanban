@@ -5,8 +5,24 @@ Quadro Kanban para equipes de desenvolvimento, inspirado no Azure Boards.
 Hierarquia: **Organização → Projeto (equipe = pessoas vinculadas) → Quadros → Itens de trabalho.**
 Uma pessoa existe na organização (componente) e pode estar em vários projetos, com papéis diferentes em cada um.
 
-Estado da entrega: **fase 1** (base, autenticação, organizações, projetos com equipe, quadros, itens e
-quadro com arrastar e soltar). As fases seguintes estão no prompt v2.
+Itens de trabalho como no Azure Boards (processo Agile): **épico**, **feature**, **história**, **bug**
+e **tarefa**. As tarefas são filhas de uma história ou bug e aparecem como lista de tarefas no cartão do
+pai, com estado próprio (Novo, Ativo, Fechado), atividade e horas (estimativa original, trabalho
+restante, trabalho concluído). A história não tem estimativa própria: soma as horas das tarefas. O bug
+tem Pontos de História e horas; feature e épico têm Esforço.
+
+Estado da entrega:
+
+- **Fase 1:** base, autenticação, organizações, projetos com equipe, quadros, itens e quadro com
+  arrastar e soltar.
+- **Fase 2:** detalhe do item (comentários com menções, anexos, vínculos, histórico, transferência
+  entre quadros).
+- **Fase 3:** menu lateral, busca (Ctrl+K), configurações de conta, organização, projeto e quadro
+  (colunas, raias, cartões e regras de cor, pontos de compromisso e de entrega), filtros, lista de itens
+  e descarte de opções do upstream.
+- **Tarefas como no Azure Boards:** lista de tarefas no cartão, horas na tarefa e soma no pai.
+
+As fases seguintes estão no prompt v2.
 
 ## Requisitos
 
@@ -20,14 +36,12 @@ npm install
 npm run setup     # cria o .env com senha do banco e JWT_SECRET aleatórios
 npm run up        # constrói e sobe db, api e web (espera os healthchecks)
 npm run migrate   # aplica as migrações
-npm run seed      # opcional: dados de demonstração
 ```
 
 Abra <http://localhost:8080> (ou a porta de `WEB_PORT`).
 
-Usuários do seed: `ana@foton.test` (admin da organização), `bruno@foton.test`, `carla@foton.test`,
-`diego@foton.test`, `elisa@foton.test`, `fabio@foton.test`, `gabriela@foton.test` e `henrique@foton.test`.
-Todos com a senha `kanban123`, **só para desenvolvimento**.
+O banco começa vazio. Crie a sua conta em `/register` e, na tela inicial, a sua organização: quem a
+cria vira admin dela.
 
 Outros comandos: `npm run down`, `npm run logs`.
 
@@ -39,8 +53,7 @@ npm run dev:api   # API em http://localhost:3000 (API_PORT)
 npm run dev:web   # Vite em http://localhost:5173 (WEB_DEV_PORT), com proxy de /api
 ```
 
-Rodando fora do Docker, aplique as migrações e o seed com
-`npm run migrate -w @foton/api` e `npm run seed -w @foton/api`.
+Rodando fora do Docker, aplique as migrações com `npm run migrate -w @foton/api`.
 
 ## Qualidade
 
@@ -48,12 +61,12 @@ Rodando fora do Docker, aplique as migrações e o seed com
 npm run lint
 npm run format:check
 npm run typecheck
-npm test          # precisa do Postgres de pé (npm run dev:db); usa o banco kanban_test
+npm test          # testes do pacote compartilhado e da interface (não usam banco)
 npm run build
 ```
 
-Os testes da API rodam contra um Postgres real e cobrem autenticação, autorização (incluindo isolamento
-entre organizações e projetos) e integridade do modelo.
+A API não tem testes automatizados: o projeto usa um único banco (`kanban`) e não mantém banco de
+testes. Mudanças na API são conferidas pelo tipo, pelo lint e manualmente.
 
 ## Variáveis de ambiente
 
@@ -63,7 +76,6 @@ Todas em `.env` (veja `.env.example`). `npm run setup` gera os segredos.
 | ------------------------------- | ------------------------- | ---------------------------------------------------------- |
 | `POSTGRES_PASSWORD`             | gerada                    | Senha do Postgres (obrigatória no Compose)                 |
 | `DATABASE_URL`                  | `…@localhost:5433/kanban` | Conexão da API fora do Docker                              |
-| `TEST_DATABASE_URL`             | `…/kanban_test`           | Banco dos testes (é apagado a cada execução)               |
 | `JWT_SECRET`                    | gerado                    | Assinatura do token de acesso; mínimo de 32 caracteres     |
 | `ACCESS_TOKEN_TTL_SECONDS`      | `900`                     | Validade do token de acesso                                |
 | `REFRESH_TOKEN_TTL_DAYS`        | `30`                      | Validade da sessão (cookie de renovação)                   |
@@ -81,7 +93,7 @@ Em produção a API se recusa a subir com `JWT_SECRET` ausente, curto ou igual a
 ## Estrutura
 
 ```
-apps/api         Fastify + Postgres (migrações SQL, rotas, serviços, testes)
+apps/api         Fastify + Postgres (migrações SQL, rotas e serviços)
 apps/web         React + Vite (SPA servida pelo Nginx)
 packages/shared  Tipos, esquemas Zod e regras compartilhadas
 infra/           Nginx e scripts de inicialização do banco

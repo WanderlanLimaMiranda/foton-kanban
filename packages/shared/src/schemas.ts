@@ -6,12 +6,17 @@ import {
   ORG_ROLES,
   PROJECT_ROLES,
   SWIMLANE_KINDS,
+  TASK_ACTIVITIES,
+  TASK_STATES,
   THEMES,
+  BOARD_ITEM_TYPES,
   WORK_ITEM_TYPES,
 } from './domain';
 
 const id = z.string().uuid();
 const trimmed = (max: number) => z.string().trim().min(1).max(max);
+/** Horas, com até duas casas decimais. */
+const hours = z.number().min(0).max(99_999);
 
 export const registerSchema = z.object({
   name: trimmed(120),
@@ -155,16 +160,33 @@ export const changePasswordSchema = z.object({
 
 export const createItemSchema = z.object({
   title: trimmed(255),
-  type: z.enum(WORK_ITEM_TYPES).default('story'),
+  type: z.enum(BOARD_ITEM_TYPES).default('story'),
   description: z.string().max(100_000).nullish(),
   columnId: id.optional(),
   swimlaneId: id.optional(),
   priority: z.number().int().min(1).max(4).default(2),
   assigneeId: id.nullish(),
-  estimate: z.number().min(0).max(999).nullish(),
+  estimate: z.number().min(0).max(9_999).nullish(),
+  originalEstimate: hours.nullish(),
+  remainingWork: hours.nullish(),
+  completedWork: hours.nullish(),
   tags: z.array(trimmed(40)).max(20).default([]),
 });
 export type CreateItemInput = z.infer<typeof createItemSchema>;
+
+/** Tarefa criada dentro de uma história ou bug, como na checklist do cartão do Azure Boards. */
+export const createTaskSchema = z.object({
+  title: trimmed(255),
+  description: z.string().max(100_000).nullish(),
+  priority: z.number().int().min(1).max(4).default(2),
+  assigneeId: id.nullish(),
+  activity: z.enum(TASK_ACTIVITIES).nullish(),
+  originalEstimate: hours.nullish(),
+  remainingWork: hours.nullish(),
+  completedWork: hours.nullish(),
+  tags: z.array(trimmed(40)).max(20).default([]),
+});
+export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
 export const updateItemSchema = z.object({
   version: z.number().int().positive(),
@@ -173,7 +195,12 @@ export const updateItemSchema = z.object({
   description: z.string().max(100_000).nullable().optional(),
   priority: z.number().int().min(1).max(4).optional(),
   assigneeId: id.nullable().optional(),
-  estimate: z.number().min(0).max(999).nullable().optional(),
+  estimate: z.number().min(0).max(9_999).nullable().optional(),
+  originalEstimate: hours.nullable().optional(),
+  remainingWork: hours.nullable().optional(),
+  completedWork: hours.nullable().optional(),
+  activity: z.enum(TASK_ACTIVITIES).nullable().optional(),
+  taskState: z.enum(TASK_STATES).optional(),
   blocked: z.boolean().optional(),
   blockedReason: z.string().trim().max(500).nullable().optional(),
   tags: z.array(trimmed(40)).max(20).optional(),
@@ -195,18 +222,6 @@ export const createCommentSchema = z.object({
   mentions: z.array(id).max(50).default([]),
 });
 export type CreateCommentInput = z.infer<typeof createCommentSchema>;
-
-export const createChecklistItemSchema = z.object({ text: trimmed(500) });
-
-export const updateChecklistItemSchema = z
-  .object({
-    text: trimmed(500),
-    done: z.boolean(),
-    /** Nova posição na lista (índice), para reordenar. */
-    index: z.number().int().min(0),
-  })
-  .partial();
-export type UpdateChecklistItemInput = z.infer<typeof updateChecklistItemSchema>;
 
 export const createLinkSchema = z.object({
   relation: z.enum(LINK_RELATIONS),

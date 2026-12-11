@@ -1,5 +1,9 @@
 import {
+  canHaveTasks,
   evenPositions,
+  hasEstimate,
+  hasHours,
+  type CreateTaskInput,
   positionBetween,
   type CreateItemInput,
   type DiscardItemInput,
@@ -19,7 +23,11 @@ const ITEM_SELECT = `
   SELECT wi.id, wi.project_id, wi.board_id, wi.number, p.key AS project_key, wi.type, wi.title,
          wi.description, wi.column_id, wi.is_column_done, wi.swimlane_id, wi.position, wi.priority,
          wi.assignee_id, u.name AS assignee_name, u.email AS assignee_email,
-         u.avatar_url AS assignee_avatar_url, wi.created_by, wi.estimate, wi.blocked,
+         u.avatar_url AS assignee_avatar_url, wi.created_by, wi.estimate, wi.original_estimate,
+         wi.remaining_work, wi.completed_work, wi.activity, wi.task_state,
+         (SELECT pl.source_id FROM work_item_links pl
+           WHERE pl.target_id = wi.id AND pl.type = 'parent') AS parent_id,
+         wi.blocked,
          wi.blocked_reason, wi.tags, wi.started_at, wi.completed_at,
          -- Entrada na coluna atual: saída da última passagem por outra coluna.
          coalesce(
@@ -29,14 +37,24 @@ const ITEM_SELECT = `
          ) AS column_entered_at,
          (SELECT count(*) FROM comments c WHERE c.item_id = wi.id) AS comment_count,
          (SELECT count(*) FROM attachments a WHERE a.item_id = wi.id) AS attachment_count,
-         (SELECT count(*) FILTER (WHERE ci.done) FROM checklist_items ci WHERE ci.item_id = wi.id)
-           AS checklist_done,
-         (SELECT count(*) FROM checklist_items ci WHERE ci.item_id = wi.id) AS checklist_total,
+         t.task_total, t.task_done, t.task_remaining_work, t.task_completed_work,
+         t.task_original_estimate,
          wi.discarded_at, wi.discard_reason,
          wi.version, wi.created_at, wi.updated_at, wi.deleted_at
     FROM work_items wi
     JOIN projects p ON p.id = wi.project_id
-    LEFT JOIN users u ON u.id = wi.assignee_id`;
+    LEFT JOIN users u ON u.id = wi.assignee_id
+    -- Rollup das tarefas filhas, como nas colunas de soma do Azure Boards.
+    CROSS JOIN LATERAL (
+      SELECT count(*) AS task_total,
+             count(*) FILTER (WHERE tk.task_state = 'closed') AS task_done,
+             coalesce(sum(tk.remaining_work), 0) AS task_remaining_work,
+             coalesce(sum(tk.completed_work), 0) AS task_completed_work,
+             coalesce(sum(tk.original_estimate), 0) AS task_original_estimate
+        FROM work_item_links tl JOIN work_items tk ON tk.id = tl.target_id
+       WHERE tl.source_id = wi.id AND tl.type = 'parent' AND tk.type = 'task'
+         AND tk.deleted_at IS NULL
+    ) t`;
 
 export async function getItem(
   db: Queryable,
@@ -54,9 +72,32 @@ export async function getItem(
 export async function listBoardItems(db: Queryable, boardId: string): Promise<WorkItem[]> {
   const { rows } = await db.query<ItemRow>(
     `${ITEM_SELECT}
-      WHERE wi.board_id = $1 AND wi.deleted_at IS NULL AND wi.discarded_at IS NULL
+      WHERE wi.board_id = $1 AND wi.type <> 'task' AND wi.deleted_at IS NULL
+        AND wi.discarded_at IS NULL
       ORDER BY wi.position, wi.id`,
     [boardId],
+  );
+  return rows.map(toWorkItem);
+}
+
+/** Tarefas dos cartões do quadro, na ordem de criação, para a checklist de cada cartão. */
+export async function listBoardTasks(db: Queryable, boardId: string): Promise<WorkItem[]> {
+  const { rows } = await db.query<ItemRow>(
+    `SELECT * FROM (${ITEM_SELECT}) wi
+      WHERE wi.board_id = $1 AND wi.type = 'task' AND wi.deleted_at IS NULL
+      ORDER BY wi.created_at, wi.number`,
+    [boardId],
+  );
+  return rows.map(toWorkItem);
+}
+
+/** Tarefas filhas de um item, para o detalhe. */
+export async function listChildTasks(db: Queryable, parentId: string): Promise<WorkItem[]> {
+  const { rows } = await db.query<ItemRow>(
+    `SELECT * FROM (${ITEM_SELECT}) wi
+      WHERE wi.parent_id = $1 AND wi.type = 'task' AND wi.deleted_at IS NULL
+      ORDER BY wi.created_at, wi.number`,
+    [parentId],
   );
   return rows.map(toWorkItem);
 }
@@ -77,9 +118,16 @@ interface LockedItem {
   priority: number;
   assignee_id: string | null;
   estimate: number | null;
+  original_estimate: number | null;
+  remaining_work: number | null;
+  completed_work: number | null;
+  activity: string | null;
+  task_state: string | null;
   blocked: boolean;
   blocked_reason: string | null;
   tags: string[];
+  started_at: Date | null;
+  completed_at: Date | null;
 }
 
 async function lockItem(client: Client, itemId: string): Promise<LockedItem> {
@@ -89,6 +137,34 @@ async function lockItem(client: Client, itemId: string): Promise<LockedItem> {
   );
   if (!rows[0]) throw notFound();
   return rows[0];
+}
+
+/** A tarefa não ocupa o quadro: segue o pai e não é movida, transferida nem descartada. */
+function assertOnBoard(item: LockedItem): void {
+  if (item.type === 'task') {
+    throw unprocessable(
+      'task_off_board',
+      'Tarefas ficam na checklist do item pai e não ocupam coluna do quadro. Mude o estado da tarefa.',
+    );
+  }
+}
+
+function assertHours(type: string, input: Record<string, unknown>): void {
+  const given = ['originalEstimate', 'remainingWork', 'completedWork'].some(
+    (k) => input[k] !== undefined && input[k] !== null,
+  );
+  if (given && !hasHours(type as WorkItem['type'])) {
+    throw unprocessable('hours_not_allowed', 'Horas só existem em tarefa e bug');
+  }
+}
+
+function assertEstimate(type: string, estimate: number | null | undefined): void {
+  if (estimate != null && !hasEstimate(type as WorkItem['type'])) {
+    throw unprocessable(
+      'estimate_not_allowed',
+      'História e tarefa não têm estimativa própria: as horas ficam nas tarefas',
+    );
+  }
 }
 
 function assertNotDiscarded(item: LockedItem): void {
@@ -288,6 +364,8 @@ export async function createItem(
   boardId: string,
   input: CreateItemInput,
 ): Promise<WorkItem> {
+  assertHours(input.type, input);
+  assertEstimate(input.type, input.estimate);
   const column = await lockColumn(client, boardId, input.columnId ?? null);
   const swimlaneId = await findSwimlane(client, boardId, input.swimlaneId ?? null);
   const wip = await checkWip(client, column, null);
@@ -307,10 +385,11 @@ export async function createItem(
   const { rows } = await client.query<{ id: string }>(
     `INSERT INTO work_items (project_id, number, board_id, type, title, description, column_id,
                              swimlane_id, position, priority, assignee_id, created_by, estimate, tags,
-                             started_at, completed_at)
+                             started_at, completed_at, original_estimate, remaining_work,
+                             completed_work)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
              CASE WHEN $15::column_state = 'in_progress' THEN now() END,
-             CASE WHEN $15::column_state = 'done' THEN now() END)
+             CASE WHEN $15::column_state = 'done' THEN now() END, $16, $17, $18)
      RETURNING id`,
     [
       projectId,
@@ -328,6 +407,9 @@ export async function createItem(
       input.estimate ?? null,
       input.tags,
       column.state,
+      input.originalEstimate ?? null,
+      input.remainingWork ?? null,
+      input.completedWork ?? null,
     ],
   );
   const itemId = rows[0]!.id;
@@ -339,6 +421,71 @@ export async function createItem(
   });
   if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
   return getItem(client, itemId);
+}
+
+/**
+ * Cria uma tarefa filha de uma história ou bug, como o "Add Task" do cartão no Azure Boards.
+ * A tarefa nasce no estado New, no quadro do pai, sem coluna.
+ */
+export async function createTask(
+  client: Client,
+  actorId: string,
+  parentId: string,
+  input: CreateTaskInput,
+): Promise<WorkItem> {
+  const parent = await lockItem(client, parentId);
+  if (parent.deleted_at) throw notFound();
+  if (!canHaveTasks(parent.type as WorkItem['type'])) {
+    throw unprocessable('invalid_task_parent', 'Tarefas são criadas em uma história ou bug');
+  }
+  const seq = await client.query<{ item_seq: number }>(
+    'UPDATE projects SET item_seq = item_seq + 1 WHERE id = $1 RETURNING item_seq',
+    [parent.project_id],
+  );
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO work_items (project_id, number, board_id, type, title, description, column_id,
+                             swimlane_id, position, priority, assignee_id, created_by, tags,
+                             activity, task_state, original_estimate, remaining_work, completed_work)
+     VALUES ($1, $2, $3, 'task', $4, $5, NULL, NULL, NULL, $6, $7, $8, $9, $10, 'new', $11, $12, $13)
+     RETURNING id`,
+    [
+      parent.project_id,
+      seq.rows[0]!.item_seq,
+      parent.board_id,
+      input.title,
+      input.description ?? null,
+      input.priority,
+      input.assigneeId ?? null,
+      actorId,
+      input.tags,
+      input.activity ?? null,
+      input.originalEstimate ?? null,
+      input.remainingWork ?? null,
+      input.completedWork ?? null,
+    ],
+  );
+  const taskId = rows[0]!.id;
+  await client.query(
+    `INSERT INTO work_item_links (project_id, source_id, target_id, type, created_by)
+     VALUES ($1, $2, $3, 'parent', $4)`,
+    [parent.project_id, parentId, taskId, actorId],
+  );
+  const keys = await client.query<{ id: string; key: string }>(
+    `SELECT wi.id, p.key || '-' || wi.number AS key FROM work_items wi
+       JOIN projects p ON p.id = wi.project_id WHERE wi.id = ANY($1::uuid[])`,
+    [[parentId, taskId]],
+  );
+  const keyOf = (id: string) => keys.rows.find((r) => r.id === id)?.key ?? null;
+  await logActivity(client, taskId, actorId, 'created', null, { title: input.title });
+  await logActivity(client, taskId, actorId, 'link_added', null, {
+    relation: 'parent',
+    key: keyOf(parentId),
+  });
+  await logActivity(client, parentId, actorId, 'link_added', null, {
+    relation: 'child',
+    key: keyOf(taskId),
+  });
+  return getItem(client, taskId);
 }
 
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -362,13 +509,53 @@ export async function updateItem(
   if (item.deleted_at) throw notFound();
   await assertVersion(client, item, input.version);
 
+  const isTask = item.type === 'task';
+  if (input.type !== undefined && input.type !== item.type && (isTask || input.type === 'task')) {
+    throw unprocessable(
+      'task_type_change',
+      isTask
+        ? 'Uma tarefa não pode virar outro tipo'
+        : 'Para criar uma tarefa, use a checklist de uma história ou bug',
+    );
+  }
+  if (!isTask && (input.taskState !== undefined || input.activity != null)) {
+    throw unprocessable('task_fields', 'Estado e atividade de tarefa só existem em tarefas');
+  }
+  const nextType = input.type ?? item.type;
+  assertEstimate(nextType, input.estimate);
+  assertHours(nextType, input);
+  // Ao virar um tipo sem horas, as horas deixam de existir, como os campos de outro tipo.
+  const keepHours = hasHours(nextType as WorkItem['type']);
+
   const next = {
     title: input.title ?? item.title,
     type: input.type ?? item.type,
     description: input.description !== undefined ? input.description : item.description,
     priority: input.priority ?? item.priority,
     assignee_id: input.assigneeId !== undefined ? input.assigneeId : item.assignee_id,
-    estimate: input.estimate !== undefined ? input.estimate : item.estimate,
+    // Ao virar história, a estimativa própria deixa de existir.
+    estimate: hasEstimate(nextType as WorkItem['type'])
+      ? input.estimate !== undefined
+        ? input.estimate
+        : item.estimate
+      : null,
+    original_estimate: keepHours
+      ? input.originalEstimate !== undefined
+        ? input.originalEstimate
+        : item.original_estimate
+      : null,
+    remaining_work: keepHours
+      ? input.remainingWork !== undefined
+        ? input.remainingWork
+        : item.remaining_work
+      : null,
+    completed_work: keepHours
+      ? input.completedWork !== undefined
+        ? input.completedWork
+        : item.completed_work
+      : null,
+    activity: input.activity !== undefined ? input.activity : item.activity,
+    task_state: input.taskState ?? item.task_state,
     blocked: input.blocked ?? item.blocked,
     blocked_reason: input.blockedReason !== undefined ? input.blockedReason : item.blocked_reason,
     tags: input.tags ?? item.tags,
@@ -382,7 +569,15 @@ export async function updateItem(
 
   await client.query(
     `UPDATE work_items SET title = $2, type = $3, description = $4, priority = $5, assignee_id = $6,
-            estimate = $7, blocked = $8, blocked_reason = $9, tags = $10, version = version + 1
+            estimate = $7, blocked = $8, blocked_reason = $9, tags = $10, original_estimate = $11,
+            remaining_work = $12, completed_work = $13, activity = $14, task_state = $15,
+            -- Estado da tarefa: Active marca o início do trabalho; Closed, a conclusão.
+            started_at = CASE WHEN $15::task_state IN ('active', 'closed')
+                              THEN coalesce(started_at, now()) ELSE started_at END,
+            completed_at = CASE WHEN $15::task_state IS NULL THEN completed_at
+                                WHEN $15::task_state = 'closed' THEN coalesce(completed_at, now())
+                                ELSE NULL END,
+            version = version + 1
       WHERE id = $1`,
     [
       itemId,
@@ -395,6 +590,11 @@ export async function updateItem(
       next.blocked,
       next.blocked_reason,
       next.tags,
+      next.original_estimate,
+      next.remaining_work,
+      next.completed_work,
+      next.activity,
+      next.task_state,
     ],
   );
 
@@ -428,6 +628,7 @@ export async function moveItem(
   const item = await lockItem(client, itemId);
   if (item.deleted_at) throw notFound();
   await assertVersion(client, item, input.version);
+  assertOnBoard(item);
   assertNotDiscarded(item);
 
   const column = await lockColumn(client, item.board_id, input.columnId);
@@ -509,6 +710,13 @@ export async function deleteItem(client: Client, actorId: string, itemId: string
   );
   await closeTransition(client, itemId);
   await logActivity(client, itemId, actorId, 'deleted', null, true);
+  // As tarefas saem junto com o pai e voltam com ele (mesmo instante de exclusão).
+  await client.query(
+    `UPDATE work_items SET deleted_at = now(), version = version + 1
+      WHERE type = 'task' AND deleted_at IS NULL
+        AND id IN (SELECT target_id FROM work_item_links WHERE source_id = $1 AND type = 'parent')`,
+    [itemId],
+  );
 }
 
 export async function restoreItem(
@@ -518,8 +726,24 @@ export async function restoreItem(
 ): Promise<WorkItem> {
   const item = await lockItem(client, itemId);
   if (!item.deleted_at) return getItem(client, itemId);
+  if (item.type === 'task') {
+    await client.query(
+      'UPDATE work_items SET deleted_at = NULL, version = version + 1 WHERE id = $1',
+      [itemId],
+    );
+    await logActivity(client, itemId, actorId, 'restored', null, true);
+    return getItem(client, itemId);
+  }
   const column = await lockColumn(client, item.board_id, item.column_id);
   const wip = await checkWip(client, column, itemId);
+  // Antes do pai: compara no banco o instante exato da exclusão (o JS perde os microssegundos).
+  await client.query(
+    `UPDATE work_items SET deleted_at = NULL, version = version + 1
+      WHERE type = 'task'
+        AND deleted_at = (SELECT deleted_at FROM work_items WHERE id = $1)
+        AND id IN (SELECT target_id FROM work_item_links WHERE source_id = $1 AND type = 'parent')`,
+    [itemId],
+  );
   await client.query(
     'UPDATE work_items SET deleted_at = NULL, version = version + 1 WHERE id = $1',
     [itemId],
@@ -543,6 +767,7 @@ export async function transferItem(
   const item = await lockItem(client, itemId);
   if (item.deleted_at) throw notFound();
   await assertVersion(client, item, input.version);
+  assertOnBoard(item);
   assertNotDiscarded(item);
 
   // Quadro inexistente ou de outro projeto recebem a mesma resposta, sem revelar nada.
@@ -588,6 +813,13 @@ export async function transferItem(
   );
   await closeTransition(client, itemId);
   await openTransition(client, itemId, target.id, column, false);
+  // As tarefas acompanham o pai.
+  await client.query(
+    `UPDATE work_items SET board_id = $2
+      WHERE type = 'task'
+        AND id IN (SELECT target_id FROM work_item_links WHERE source_id = $1 AND type = 'parent')`,
+    [itemId, target.id],
+  );
 
   await logActivity(
     client,
@@ -619,6 +851,7 @@ export async function discardItem(
   const item = await lockItem(client, itemId);
   if (item.deleted_at) throw notFound();
   await assertVersion(client, item, input.version);
+  assertOnBoard(item);
   if (item.discarded_at) throw unprocessable('item_discarded', 'O item já foi descartado');
   const column = await lockColumn(client, item.board_id, item.column_id);
   if (!(await isUpstream(client, item.board_id, column))) {
@@ -681,6 +914,10 @@ export async function endOfCell(
   return positionBetween(last.rows[0]?.max ?? null, null)!;
 }
 
+/** Categoria de estado: a da coluna; na tarefa, a do estado próprio. */
+const STATE_SQL = `coalesce(col.state::text, CASE wi.task_state WHEN 'new' THEN 'todo'
+  WHEN 'active' THEN 'in_progress' WHEN 'closed' THEN 'done' END)`;
+
 /**
  * Lista de itens do projeto (ou de um quadro) com os mesmos filtros do quadro, mais recentes
  * primeiro, paginada pelo número do item.
@@ -697,8 +934,8 @@ export async function listProjectItems(
   };
   const where: string[] = ['wi.project_id = $1', 'wi.deleted_at IS NULL'];
   if (q.boardId) where.push(`wi.board_id = ${p(q.boardId)}`);
-  if (q.status === 'open') where.push("wi.discarded_at IS NULL AND col.state <> 'done'");
-  if (q.status === 'done') where.push("wi.discarded_at IS NULL AND col.state = 'done'");
+  if (q.status === 'open') where.push(`wi.discarded_at IS NULL AND ${STATE_SQL} <> 'done'`);
+  if (q.status === 'done') where.push(`wi.discarded_at IS NULL AND ${STATE_SQL} = 'done'`);
   if (q.status === 'discarded') where.push('wi.discarded_at IS NOT NULL');
   if (q.q) {
     const text = q.q.replace(/^#/, '');
@@ -727,10 +964,12 @@ export async function listProjectItems(
   const { rows } = await db.query<
     ItemRow & { board_name: string; column_name: string; column_state: WorkItemListEntry['state'] }
   >(
-    `SELECT wi.*, b.name AS board_name, col.name AS column_name, col.state AS column_state
+    `SELECT wi.*, b.name AS board_name,
+            coalesce(col.name, CASE wi.task_state WHEN 'new' THEN 'Novo' WHEN 'active' THEN 'Ativo' WHEN 'closed' THEN 'Fechado' END) AS column_name,
+            ${STATE_SQL} AS column_state
        FROM (${ITEM_SELECT}) wi
        JOIN boards b ON b.id = wi.board_id
-       JOIN board_columns col ON col.id = wi.column_id
+       LEFT JOIN board_columns col ON col.id = wi.column_id
       WHERE ${where.join(' AND ')}
       ORDER BY wi.number DESC LIMIT ${limit}`,
     params,

@@ -3,13 +3,14 @@ import {
   DEFAULT_SWIMLANE_NAME,
   readBoardSettings,
   type Board,
+  type BoardItem,
   type BoardSummary,
   type ProjectRole,
 } from '@foton/shared';
 import type { Queryable } from '../db';
 import { notFound } from '../errors';
 import { toColumn, toSwimlane, type ColumnRow, type SwimlaneRow } from './mappers';
-import { listBoardItems } from './items';
+import { listBoardItems, listBoardTasks } from './items';
 
 export interface BoardRow {
   id: string;
@@ -92,7 +93,8 @@ export async function loadBoard(
     'SELECT * FROM swimlanes WHERE board_id = $1 ORDER BY position',
     [boardId],
   );
-  const items = await listBoardItems(db, boardId);
+  const items = (await listBoardItems(db, boardId)) as BoardItem[];
+  const tasks = await listBoardTasks(db, boardId);
   return {
     ...toBoardSummary(board),
     projectKey: board.project_key,
@@ -103,5 +105,6 @@ export async function loadBoard(
     columns: columns.rows.map(toColumn),
     swimlanes: lanes.rows.map(toSwimlane),
     items,
+    tasks,
   };
 }

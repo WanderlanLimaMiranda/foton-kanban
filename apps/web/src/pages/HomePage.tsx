@@ -8,6 +8,18 @@ import { useAuth } from '../auth/AuthContext';
 import { Layout } from '../components/Layout';
 import { EmptyState, ErrorBox, ROLE_LABELS, Skeleton, errorMessage } from '../components/ui';
 
+/** Normaliza enquanto a pessoa digita: deixa um hífen no fim para ela continuar a palavra. */
+const typingSlug = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-+/, '')
+    .slice(0, 60);
+
 const slugify = (s: string) =>
   s
     .normalize('NFD')
@@ -28,7 +40,7 @@ function CreateOrgForm() {
     mutationFn: () =>
       api<Organization>('/organizations', {
         method: 'POST',
-        body: { name, slug: slugTouched ? slug : slugify(name) },
+        body: { name, slug: slugTouched ? slugify(slug) : slugify(name) },
       }),
     onSuccess: async (org) => {
       await queryClient.invalidateQueries({ queryKey: keys.orgs });
@@ -57,11 +69,19 @@ function CreateOrgForm() {
           value={slugTouched ? slug : slugify(name)}
           onChange={(e) => {
             setSlugTouched(true);
-            setSlug(e.target.value);
+            setSlug(typingSlug(e.target.value));
           }}
           required
-          pattern="[a-z0-9]+(-[a-z0-9]+)*"
+          minLength={2}
+          maxLength={60}
+          pattern="[a-z0-9]+(-[a-z0-9]+)*-?"
+          title="Letras minúsculas sem acento, números e hífen entre as partes. Ex.: foton-la"
+          aria-describedby="slug-help"
         />
+        <small id="slug-help" className="muted">
+          Endereço curto da organização: letras minúsculas sem acento, números e hífen (ex.:
+          foton-la). Maiúsculas, acentos e espaços são convertidos ao digitar.
+        </small>
       </label>
       <button className="button primary" disabled={create.isPending || !name.trim()}>
         Criar organização

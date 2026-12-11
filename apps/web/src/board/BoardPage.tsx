@@ -20,6 +20,8 @@ import { ErrorBox } from '../components/ui';
 import { BoardGrid } from './BoardGrid';
 import {
   CardMenuContext,
+  CardTasksContext,
+  type CardTasks,
   CardStyleContext,
   type CardMenuActions,
   type CardStyle,
@@ -116,13 +118,31 @@ export function BoardPage() {
   const canEdit = board.data
     ? hasProjectRole(board.data.myRole, 'member') && !board.data.archived
     : false;
-  const openItem: WorkItem | undefined = board.data?.items.find((i) => i.id === openId);
+  const openItem: WorkItem | undefined =
+    board.data?.items.find((i) => i.id === openId) ??
+    board.data?.tasks.find((t) => t.id === openId);
   const otherBoards = (boards.data ?? []).filter((b) => !b.archived && b.id !== boardId);
   const canTransfer = canEdit && otherBoards.length > 0;
   const canDiscard = useMemo(() => {
     const b = board.data;
-    return (item: WorkItem) => Boolean(b) && isUpstreamColumn(b!.columns, b!, item.columnId);
+    return (item: WorkItem) =>
+      Boolean(b) && item.columnId !== null && isUpstreamColumn(b!.columns, b!, item.columnId);
   }, [board.data]);
+  const cardTasks = useMemo<CardTasks>(() => {
+    const byParent = new Map<string, WorkItem[]>();
+    for (const t of board.data?.tasks ?? []) {
+      if (t.parentId) byParent.set(t.parentId, [...(byParent.get(t.parentId) ?? []), t]);
+    }
+    return {
+      byParent,
+      canEdit,
+      onToggle: (task, closed) => void actions.toggleTask(task, closed),
+      onAdd: actions.createTask,
+      onOpen: (task) => setOpenId(task.id),
+    };
+    // setOpenId muda a cada render; o efeito dele só depende dos parâmetros da URL.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board.data?.tasks, canEdit, actions.toggleTask, actions.createTask, params]);
   const menuActions = useMemo<CardMenuActions>(
     () => ({
       ...(canTransfer ? { onTransfer: setTransferring } : {}),
@@ -189,16 +209,18 @@ export function BoardPage() {
       {board.error && <ErrorBox error={board.error} onRetry={() => void board.refetch()} />}
       {board.data && (
         <CardStyleContext.Provider value={cardStyle}>
-          <CardMenuContext.Provider value={menuActions}>
-            <BoardGrid
-              board={board.data}
-              visible={visible}
-              canEdit={canEdit}
-              onMove={(item, target, index) => void actions.moveItem(item, target, index)}
-              onCreate={actions.createItem}
-              onOpen={(item) => setOpenId(item.id)}
-            />
-          </CardMenuContext.Provider>
+          <CardTasksContext.Provider value={cardTasks}>
+            <CardMenuContext.Provider value={menuActions}>
+              <BoardGrid
+                board={board.data}
+                visible={visible}
+                canEdit={canEdit}
+                onMove={(item, target, index) => void actions.moveItem(item, target, index)}
+                onCreate={actions.createItem}
+                onOpen={(item) => setOpenId(item.id)}
+              />
+            </CardMenuContext.Provider>
+          </CardTasksContext.Provider>
         </CardStyleContext.Provider>
       )}
       {openItem && board.data && (

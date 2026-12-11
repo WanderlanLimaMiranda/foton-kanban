@@ -1,5 +1,12 @@
 import {
-  WORK_ITEM_TYPES,
+  BOARD_ITEM_TYPES,
+  ESTIMATE_LABELS,
+  TASK_ACTIVITIES,
+  TASK_ACTIVITY_LABELS,
+  TASK_STATES,
+  TASK_STATE_LABELS,
+  canHaveTasks,
+  hasHours,
   type BoardColumn,
   type ProjectMember,
   type WorkItem,
@@ -8,11 +15,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
 import { Modal, errorMessage } from '../components/ui';
 import { Attachments } from './detail/Attachments';
-import { Checklist } from './detail/Checklist';
 import { Comments } from './detail/Comments';
 import { History } from './detail/History';
 import { Links } from './detail/Links';
 import { Markdown } from './detail/Markdown';
+import { Tasks } from './detail/Tasks';
 import { PRIORITY_LABELS, TYPE_LABELS } from './model';
 
 interface Props {
@@ -39,10 +46,20 @@ interface Form {
   priority: number;
   assigneeId: string;
   estimate: string;
+  originalEstimate: string;
+  remainingWork: string;
+  completedWork: string;
+  activity: string;
+  taskState: string;
   tags: string;
   blocked: boolean;
   blockedReason: string;
 }
+
+const num = (v: number | null) => (v === null ? '' : String(v).replace('.', ','));
+const parseNum = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+
+const NUMBER_FIELDS = ['estimate', 'originalEstimate', 'remainingWork', 'completedWork'] as const;
 
 const toForm = (i: WorkItem): Form => ({
   title: i.title,
@@ -50,7 +67,12 @@ const toForm = (i: WorkItem): Form => ({
   description: i.description ?? '',
   priority: i.priority,
   assigneeId: i.assignee?.id ?? '',
-  estimate: i.estimate === null ? '' : String(i.estimate),
+  estimate: num(i.estimate),
+  originalEstimate: num(i.originalEstimate),
+  remainingWork: num(i.remainingWork),
+  completedWork: num(i.completedWork),
+  activity: i.activity ?? '',
+  taskState: i.taskState ?? '',
   tags: i.tags.join(', '),
   blocked: i.blocked,
   blockedReason: i.blockedReason ?? '',
@@ -63,13 +85,21 @@ function diff(item: WorkItem, f: Form): Record<string, unknown> {
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean);
-  const estimate = f.estimate.trim() === '' ? null : Number(f.estimate.replace(',', '.'));
+  for (const k of NUMBER_FIELDS) {
+    // Campos que não existem no tipo escolhido não vão para o servidor.
+    if (k === 'estimate' ? !ESTIMATE_LABELS[f.type] : !hasHours(f.type)) continue;
+    const v = parseNum(f[k]);
+    if (v !== item[k]) out[k] = v;
+  }
+  if (item.type === 'task') {
+    if ((f.activity || null) !== item.activity) out.activity = f.activity || null;
+    if (f.taskState !== item.taskState) out.taskState = f.taskState;
+  }
   if (f.title.trim() !== item.title) out.title = f.title.trim();
   if (f.type !== item.type) out.type = f.type;
   if ((f.description || null) !== item.description) out.description = f.description || null;
   if (f.priority !== item.priority) out.priority = f.priority;
   if ((f.assigneeId || null) !== (item.assignee?.id ?? null)) out.assigneeId = f.assigneeId || null;
-  if (estimate !== item.estimate) out.estimate = estimate;
   if (JSON.stringify(tags) !== JSON.stringify(item.tags)) out.tags = tags;
   if (f.blocked !== item.blocked) out.blocked = f.blocked;
   if (f.blocked && (f.blockedReason || null) !== item.blockedReason)
@@ -98,6 +128,7 @@ export function ItemDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const column = columns.find((c) => c.id === item.columnId);
+  const isTask = item.type === 'task';
   const changes = diff(base, form);
   const dirty = Object.keys(changes).length > 0;
 
@@ -115,8 +146,8 @@ export function ItemDialog({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!dirty) return;
-    if ('estimate' in changes && Number.isNaN(changes.estimate)) {
-      setError('A estimativa precisa ser um número.');
+    if (NUMBER_FIELDS.some((k) => k in changes && Number.isNaN(changes[k]))) {
+      setError('Pontos de História, Esforço e horas precisam ser números.');
       return;
     }
     setBusy(true);
@@ -181,18 +212,24 @@ export function ItemDialog({
           />
         </label>
         <div className="item-meta full">
-          <span>
-            Coluna: <strong>{column?.name ?? '—'}</strong>
-            {column?.isSplit && <> ({item.isColumnDone ? 'feito' : 'fazendo'})</>}
-          </span>
-          <span>
-            Estado:{' '}
-            <strong>
-              {column
-                ? { todo: 'A fazer', in_progress: 'Em andamento', done: 'Concluído' }[column.state]
-                : '—'}
-            </strong>
-          </span>
+          {!isTask && (
+            <>
+              <span>
+                Coluna: <strong>{column?.name ?? '—'}</strong>
+                {column?.isSplit && <> ({item.isColumnDone ? 'feito' : 'fazendo'})</>}
+              </span>
+              <span>
+                Estado:{' '}
+                <strong>
+                  {column
+                    ? { todo: 'A fazer', in_progress: 'Em andamento', done: 'Concluído' }[
+                        column.state
+                      ]
+                    : '—'}
+                </strong>
+              </span>
+            </>
+          )}
           {item.startedAt && (
             <span>Início: {new Date(item.startedAt).toLocaleDateString('pt-BR')}</span>
           )}
@@ -200,20 +237,54 @@ export function ItemDialog({
             <span>Conclusão: {new Date(item.completedAt).toLocaleDateString('pt-BR')}</span>
           )}
         </div>
-        <label>
-          Tipo
-          <select
-            value={form.type}
-            onChange={(e) => set('type', e.target.value as Form['type'])}
-            disabled={ro}
-          >
-            {WORK_ITEM_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {TYPE_LABELS[t]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {isTask ? (
+          <>
+            <label>
+              Estado
+              <select
+                value={form.taskState}
+                onChange={(e) => set('taskState', e.target.value)}
+                disabled={ro}
+              >
+                {TASK_STATES.map((st) => (
+                  <option key={st} value={st}>
+                    {TASK_STATE_LABELS[st]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Atividade
+              <select
+                value={form.activity}
+                onChange={(e) => set('activity', e.target.value)}
+                disabled={ro}
+              >
+                <option value="" />
+                {TASK_ACTIVITIES.map((a) => (
+                  <option key={a} value={a}>
+                    {TASK_ACTIVITY_LABELS[a]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : (
+          <label>
+            Tipo
+            <select
+              value={form.type}
+              onChange={(e) => set('type', e.target.value as Form['type'])}
+              disabled={ro}
+            >
+              {BOARD_ITEM_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {TYPE_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Prioridade
           <select
@@ -243,15 +314,39 @@ export function ItemDialog({
             ))}
           </select>
         </label>
-        <label>
-          Estimativa (pontos)
-          <input
-            inputMode="decimal"
-            value={form.estimate}
-            onChange={(e) => set('estimate', e.target.value)}
-            readOnly={ro}
-          />
-        </label>
+        {ESTIMATE_LABELS[form.type] && (
+          <label>
+            {ESTIMATE_LABELS[form.type]}
+            <input
+              inputMode="decimal"
+              value={form.estimate}
+              onChange={(e) => set('estimate', e.target.value)}
+              readOnly={ro}
+            />
+          </label>
+        )}
+        {hasHours(form.type) && (
+          <fieldset className="full effort-fields">
+            <legend>Esforço (horas)</legend>
+            {(
+              [
+                ['originalEstimate', 'Estimativa original'],
+                ['remainingWork', 'Trabalho restante'],
+                ['completedWork', 'Trabalho concluído'],
+              ] as const
+            ).map(([k, label]) => (
+              <label key={k}>
+                {label}
+                <input
+                  inputMode="decimal"
+                  value={form[k]}
+                  onChange={(e) => set(k, e.target.value)}
+                  readOnly={ro}
+                />
+              </label>
+            ))}
+          </fieldset>
+        )}
         <label className="full">
           Tags (separadas por vírgula)
           <input value={form.tags} onChange={(e) => set('tags', e.target.value)} readOnly={ro} />
@@ -366,7 +461,7 @@ export function ItemDialog({
         </div>
       </form>
 
-      <Checklist itemId={item.id} boardId={item.boardId} canEdit={canEdit} />
+      {canHaveTasks(item.type) && <Tasks parent={item} boardId={item.boardId} canEdit={canEdit} />}
       <Links itemId={item.id} boardId={item.boardId} projectId={item.projectId} canEdit={canEdit} />
       <Attachments
         itemId={item.id}
@@ -407,7 +502,7 @@ export function ItemDialog({
           {tab === 'comments' ? (
             <Comments itemId={item.id} boardId={item.boardId} canEdit={canEdit} members={members} />
           ) : (
-            <History itemId={item.id} />
+            <History itemId={item.id} type={item.type} />
           )}
         </div>
       </section>

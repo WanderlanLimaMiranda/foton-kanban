@@ -3,6 +3,7 @@ import {
   positionBetween,
   type Board,
   type BoardColumn,
+  type BoardItem,
   type WorkItem,
 } from '@foton/shared';
 
@@ -89,12 +90,24 @@ export function applyMove(board: Board, itemId: string, target: Cell, index: num
   };
 }
 
-export const replaceItem = (board: Board, item: WorkItem): Board => ({
-  ...board,
-  items: board.items.some((i) => i.id === item.id)
-    ? board.items.map((i) => (i.id === item.id ? item : i))
-    : [...board.items, item],
-});
+/** Troca o item no quadro: a tarefa fica na lista de tarefas; os demais, nos cartões. */
+export function replaceItem(board: Board, item: WorkItem): Board {
+  if (item.type === 'task') {
+    return {
+      ...board,
+      tasks: board.tasks.some((t) => t.id === item.id)
+        ? board.tasks.map((t) => (t.id === item.id ? item : t))
+        : [...board.tasks, item],
+    };
+  }
+  const card = item as BoardItem;
+  return {
+    ...board,
+    items: board.items.some((i) => i.id === item.id)
+      ? board.items.map((i) => (i.id === item.id ? card : i))
+      : [...board.items, card],
+  };
+}
 
 export const TYPE_LABELS: Record<WorkItem['type'], string> = {
   story: 'História',
@@ -103,6 +116,11 @@ export const TYPE_LABELS: Record<WorkItem['type'], string> = {
   feature: 'Funcionalidade',
   epic: 'Épico',
 };
+
+const hoursFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+
+/** Estimativa em horas, no formato brasileiro (ex.: 1,5 h). */
+export const formatHours = (hours: number) => `${hoursFmt.format(hours)} h`;
 
 export const PRIORITY_LABELS: Record<number, string> = {
   1: 'Crítica',
