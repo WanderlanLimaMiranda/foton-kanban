@@ -5,6 +5,10 @@ import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
 import { OrgPage } from './pages/OrgPage';
 import { ProjectPage } from './pages/ProjectPage';
+import { AccountSettings } from './settings/AccountSettings';
+import { BoardSettings } from './settings/BoardSettings';
+import { OrgSettings } from './settings/OrgSettings';
+import { ProjectSettings } from './settings/ProjectSettings';
 
 export function App() {
   const { state } = useAuth();
@@ -40,6 +44,11 @@ export function App() {
       <Route path="/p/:projectId" element={<ProjectPage />} />
       <Route path="/p/:projectId/equipe" element={<ProjectPage secao="equipe" />} />
       <Route path="/b/:boardId" element={<BoardPage />} />
+      <Route path="/configuracoes/conta" element={<AccountSettings />} />
+      <Route path="/o/:orgId/configuracoes" element={<OrgSettings />} />
+      <Route path="/p/:projectId/configuracoes" element={<ProjectSettings />} />
+      <Route path="/b/:boardId/configuracoes" element={<BoardSettings />} />
+      <Route path="/b/:boardId/configuracoes/:aba" element={<BoardSettings />} />
       <Route path="/login" element={<Navigate to={back} replace />} />
       <Route path="/register" element={<Navigate to="/" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />

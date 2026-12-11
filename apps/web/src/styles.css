@@ -2066,3 +2066,331 @@ li:focus-within > .row-actions {
   width: 14px;
   height: 14px;
 }
+
+/* Paleta fechada das regras de cartão e das tags */
+.cor-red {
+  --cor: #ba1218;
+}
+.cor-orange {
+  --cor: #c2410c;
+}
+.cor-amber {
+  --cor: #b7791f;
+}
+.cor-green {
+  --cor: #15803d;
+}
+.cor-teal {
+  --cor: #0f766e;
+}
+.cor-blue {
+  --cor: #2563a8;
+}
+.cor-violet {
+  --cor: #7c3aed;
+}
+.cor-gray {
+  --cor: #78716c;
+}
+[data-tema='escuro'] .cor-red {
+  --cor: #f87171;
+}
+[data-tema='escuro'] .cor-orange {
+  --cor: #fb923c;
+}
+[data-tema='escuro'] .cor-amber {
+  --cor: #fbbf24;
+}
+[data-tema='escuro'] .cor-green {
+  --cor: #4ade80;
+}
+[data-tema='escuro'] .cor-teal {
+  --cor: #2dd4bf;
+}
+[data-tema='escuro'] .cor-blue {
+  --cor: #60a5fa;
+}
+[data-tema='escuro'] .cor-violet {
+  --cor: #a78bfa;
+}
+[data-tema='escuro'] .cor-gray {
+  --cor: #a8a29e;
+}
+.amostra {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--cor);
+}
+.tag[class*='cor-'] {
+  background: color-mix(in srgb, var(--cor) 14%, transparent);
+  color: var(--cor);
+  border-color: color-mix(in srgb, var(--cor) 30%, transparent);
+}
+
+/* Área de configurações */
+.config-topo h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.config-corpo {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.config-escopos {
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.config-conteudo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.config-pilha {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.abas {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--borda);
+  overflow-x: auto;
+}
+.abas a {
+  padding: 8px 14px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--texto-2);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.abas a:hover {
+  color: var(--texto);
+}
+.abas a.ativa {
+  color: var(--primaria);
+  border-bottom-color: var(--primaria);
+}
+.config-lista {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  overflow: hidden;
+}
+.config-lista:empty {
+  display: none;
+}
+.config-lista > li {
+  border-top: 1px solid var(--borda);
+}
+.config-lista > li:first-child {
+  border-top: 0;
+}
+.config-lista > li:not(:has(.linha)) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+}
+.config-lista > li.aberto {
+  background: var(--superficie-2);
+}
+.linha {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.posicao {
+  width: 22px;
+  color: var(--texto-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.config-nome {
+  flex: 1;
+  min-width: 160px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.selos {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.badge.destaque {
+  background: var(--primaria-suave);
+  color: var(--primaria);
+}
+.espaco {
+  flex: 1;
+}
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 12px 14px 42px;
+}
+.editor label,
+.form-coluna label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 500;
+}
+.editor-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+label.check,
+.editor label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+.editor-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+label.inline,
+form.inline {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.form-coluna {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+}
+.opcoes {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.opcoes legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.opcoes.grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.opcao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.perfil-foto {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 1rem;
+}
+.perfil-foto .botoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.zona-perigo {
+  border-color: color-mix(in srgb, var(--primaria) 35%, var(--borda));
+}
+.regras {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.regra {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 4px 0 10px;
+}
+.regra > .button {
+  margin-left: 12px;
+}
+.regra.desligada {
+  opacity: 0.6;
+}
+.regra-nome {
+  flex: 1;
+  min-width: 160px;
+  font-weight: 600;
+}
+.cor-escolha {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.condicoes {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 8px 42px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.condicoes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.condicoes li > .muted {
+  width: 52px;
+}
+.barra-salvar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  background: var(--fundo);
+  border-top: 1px solid var(--borda);
+}
+@media (max-width: 767px) {
+  .config-corpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .config-escopos {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .editor,
+  .condicoes {
+    padding-left: 12px;
+  }
+}
