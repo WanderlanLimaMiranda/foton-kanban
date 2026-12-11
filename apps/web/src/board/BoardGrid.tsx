@@ -1,4 +1,10 @@
-import type { Board, BoardColumn, Swimlane, WorkItem } from '@foton/shared';
+import {
+  isUpstreamColumn,
+  type Board,
+  type BoardColumn,
+  type Swimlane,
+  type WorkItem,
+} from '@foton/shared';
 import {
   DndContext,
   DragOverlay,
@@ -30,6 +36,8 @@ interface Props {
   onMove: (item: WorkItem, target: Cell, index: number) => void;
   onCreate: (title: string) => Promise<unknown>;
   onOpen: (item: WorkItem) => void;
+  /** Itens que passam nos filtros; null mostra todos. Com filtro ativo não se arrasta. */
+  visible?: Set<string> | null;
 }
 
 function findCell(cells: Record<string, string[]>, id: string): string | undefined {
@@ -86,8 +94,33 @@ function CellZone({
   );
 }
 
-export function BoardGrid({ board, canEdit, onMove, onCreate, onOpen }: Props) {
-  const baseCells = useMemo(() => buildCells(board), [board]);
+export function BoardGrid({
+  board,
+  canEdit: canEditBoard,
+  onMove,
+  onCreate,
+  onOpen,
+  visible = null,
+}: Props) {
+  const canEdit = canEditBoard && !visible;
+  const allCells = useMemo(() => buildCells(board), [board]);
+  const baseCells = useMemo(
+    () =>
+      visible
+        ? Object.fromEntries(
+            Object.entries(allCells).map(([k, ids]) => [k, ids.filter((id) => visible.has(id))]),
+          )
+        : allCells,
+    [allCells, visible],
+  );
+  const flowClass = (col: BoardColumn) =>
+    [
+      isUpstreamColumn(board.columns, board, col.id) ? 'upstream' : '',
+      col.id === board.commitmentColumnId ? 'ponto-compromisso' : '',
+      col.id === board.deliveryColumnId ? 'ponto-entrega' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
   const [dragCells, setDragCells] = useState<Record<string, string[]> | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const origin = useRef<{ cell: string; index: number } | null>(null);
@@ -205,9 +238,22 @@ export function BoardGrid({ board, canEdit, onMove, onCreate, onOpen }: Props) {
             return (
               <div
                 key={col.id}
-                className={`column-header wip-${status}`}
+                className={`column-header wip-${status} ${flowClass(col)}`}
                 title={col.wipPolicy ?? undefined}
               >
+                {col.id === board.commitmentColumnId && (
+                  <span
+                    className="marco"
+                    title="Ponto de compromisso: daqui em diante o trabalho foi assumido e o lead time corre"
+                  >
+                    Compromisso
+                  </span>
+                )}
+                {col.id === board.deliveryColumnId && (
+                  <span className="marco" title="Ponto de entrega: aqui o lead time termina">
+                    Entrega
+                  </span>
+                )}
                 <span className="column-name">{col.name}</span>
                 <span
                   className="column-count"
@@ -246,9 +292,12 @@ export function BoardGrid({ board, canEdit, onMove, onCreate, onOpen }: Props) {
                 });
                 const done = cellId({ columnId: col.id, swimlaneId: lane.id, isColumnDone: true });
                 const isQuickCreateCell =
-                  canEdit && col.id === firstColumn?.id && lane.id === defaultLane?.id;
+                  canEditBoard && col.id === firstColumn?.id && lane.id === defaultLane?.id;
                 return (
-                  <div key={col.id} className={`lane-column wip-${wipStatus(board, col)}`}>
+                  <div
+                    key={col.id}
+                    className={`lane-column wip-${wipStatus(board, col)} ${flowClass(col)}`}
+                  >
                     <CellZone
                       id={doing}
                       itemIds={cells[doing] ?? []}
@@ -259,7 +308,7 @@ export function BoardGrid({ board, canEdit, onMove, onCreate, onOpen }: Props) {
                       label={col.isSplit ? 'Fazendo' : undefined}
                       onOpen={open}
                     >
-                      {isQuickCreateCell && <QuickCreate onCreate={onCreate} />}
+                      {isQuickCreateCell && !visible && <QuickCreate onCreate={onCreate} />}
                       {isQuickCreateCell && board.items.length === 0 && (
                         <p className="first-use">
                           Quadro vazio. Crie o primeiro item aqui; depois arraste os cartões pelas

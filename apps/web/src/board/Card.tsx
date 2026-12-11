@@ -1,9 +1,10 @@
-import type { BoardColumn, WorkItem } from '@foton/shared';
+import { CARD_COLOR_LABELS, cardColorFor, type BoardColumn, type WorkItem } from '@foton/shared';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar } from '../components/ui';
-import { useCardMenu } from './cardMenu';
+import { useDismiss } from '../components/useDismiss';
+import { tagColorOf, useCardMenu, useCardStyle } from './cardMenu';
 import { PRIORITY_LABELS, TYPE_LABELS, staleDays } from './model';
 
 interface Props {
@@ -23,16 +24,22 @@ export function CardView({
   column?: BoardColumn;
   overlay?: boolean;
 }) {
-  const stale = staleDays(item, column);
+  const { fields, rules, tagColors } = useCardStyle();
+  const stale = fields.stale ? staleDays(item, column) : null;
+  const color = cardColorFor(item, rules);
+  const rule = color
+    ? rules.find((r) => r.enabled && cardColorFor(item, [r]) === color)
+    : undefined;
   return (
     <div
-      className={`card type-${item.type}${item.blocked ? ' is-blocked' : ''}${overlay ? ' is-overlay' : ''}`}
+      className={`card type-${item.type}${item.blocked ? ' is-blocked' : ''}${overlay ? ' is-overlay' : ''}${color ? ` pintado cor-${color}` : ''}`}
+      title={rule ? `Regra: ${rule.name} (${CARD_COLOR_LABELS[rule.color]})` : undefined}
     >
       <div className="card-top">
         <span className={`type-badge type-${item.type}`}>{TYPE_LABELS[item.type]}</span>
         <span className="card-key">{item.key}</span>
         {/* Só a prioridade crítica ganha selo; as demais ficam no detalhe, para não poluir o quadro. */}
-        {item.priority === 1 && (
+        {fields.priority && item.priority === 1 && (
           <span
             className={`priority p${item.priority}`}
             title={`Prioridade ${PRIORITY_LABELS[item.priority]}`}
@@ -48,40 +55,60 @@ export function CardView({
           {item.blockedReason ? `: ${item.blockedReason}` : ''}
         </p>
       )}
-      {item.tags.length > 0 && (
+      {fields.tags && item.tags.length > 0 && (
         <ul className="tags" aria-label="Tags">
-          {item.tags.map((t) => (
-            <li key={t} className="tag" style={{ ['--tag-hue' as string]: tagHue(t) }}>
-              {t}
-            </li>
-          ))}
+          {item.tags.map((t) => {
+            const c = tagColorOf(tagColors, t);
+            return (
+              <li
+                key={t}
+                className={c ? `tag cor-${c}` : 'tag'}
+                style={c ? undefined : { ['--tag-hue' as string]: tagHue(t) }}
+              >
+                {t}
+              </li>
+            );
+          })}
         </ul>
       )}
       <div className="card-bottom">
-        {item.estimate !== null && (
+        {fields.estimate && item.estimate !== null && (
           <span className="estimate" title="Estimativa em pontos">
             {item.estimate} pt
           </span>
         )}
-        {item.commentCount > 0 && <span title="Comentários">💬 {item.commentCount}</span>}
-        {item.attachmentCount > 0 && <span title="Anexos">📎 {item.attachmentCount}</span>}
+        {fields.checklist && item.checklistTotal > 0 && (
+          <span
+            className={`anotacao${item.checklistDone === item.checklistTotal ? ' completa' : ''}`}
+            title="Checklist concluída"
+          >
+            ☑ {item.checklistDone}/{item.checklistTotal}
+          </span>
+        )}
+        {fields.counts && item.commentCount > 0 && (
+          <span title="Comentários">💬 {item.commentCount}</span>
+        )}
+        {fields.counts && item.attachmentCount > 0 && (
+          <span title="Anexos">📎 {item.attachmentCount}</span>
+        )}
         {stale !== null && (
           <span className="stale" title="Dias sem mudar de coluna">
             Parado há {stale} dias
           </span>
         )}
         <span className="spacer" />
-        {item.assignee ? (
-          <Avatar user={item.assignee} size={22} />
-        ) : (
-          <span className="unassigned">Sem responsável</span>
-        )}
+        {fields.assignee &&
+          (item.assignee ? (
+            <Avatar user={item.assignee} size={22} />
+          ) : (
+            <span className="unassigned">Sem responsável</span>
+          ))}
       </div>
     </div>
   );
 }
 
-/** Hash estável do nome da tag para a cor (a configuração de cores por tag chega na fase 3). */
+/** Hash estável do nome da tag para a cor quando o quadro não define uma. */
 function tagHue(tag: string): number {
   let h = 0;
   for (const ch of tag) h = (h * 31 + ch.charCodeAt(0)) % 360;
@@ -104,6 +131,8 @@ export function SortableCard({ item, column, cellId, canEdit, onOpen }: Props) {
     disabled: !canEdit,
   });
   const style = { transform: CSS.Transform.toString(transform), transition };
+  const discardable = Boolean(menu.onDiscard && menu.canDiscard?.(item));
+  const hasMenu = Boolean(menu.onTransfer) || discardable;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -113,11 +142,7 @@ export function SortableCard({ item, column, cellId, canEdit, onOpen }: Props) {
     listeners?.onKeyDown?.(e);
   };
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`card-slot${menu.onTransfer ? ' has-menu' : ''}`}
-    >
+    <div ref={setNodeRef} style={style} className={`card-slot${hasMenu ? ' has-menu' : ''}`}>
       <div
         ref={setActivatorNodeRef}
         className={`card-wrap${isDragging ? ' is-dragging' : ''}`}
@@ -133,33 +158,37 @@ export function SortableCard({ item, column, cellId, canEdit, onOpen }: Props) {
       >
         <CardView item={item} column={column} />
       </div>
-      {menu.onTransfer && !isDragging && (
-        <CardMenu item={item} onOpen={onOpen} onTransfer={menu.onTransfer} />
+      {hasMenu && !isDragging && (
+        <CardMenu
+          item={item}
+          onOpen={onOpen}
+          onTransfer={menu.onTransfer}
+          onDiscard={discardable ? menu.onDiscard : undefined}
+        />
       )}
     </div>
   );
 }
 
-/** Menu "⋯" do cartão: abrir e transferir para outro quadro. */
+/** Menu "⋯" do cartão: abrir, transferir para outro quadro e descartar opção. */
 function CardMenu({
   item,
   onOpen,
   onTransfer,
+  onDiscard,
 }: {
   item: WorkItem;
   onOpen: (item: WorkItem) => void;
-  onTransfer: (item: WorkItem) => void;
+  onTransfer?: (item: WorkItem) => void;
+  onDiscard?: (item: WorkItem) => void;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [open]);
+  useDismiss(
+    root,
+    open,
+    useCallback(() => setOpen(false), []),
+  );
   const choose = (action: () => void) => {
     setOpen(false);
     action();
@@ -195,9 +224,21 @@ function CardMenu({
           >
             Abrir
           </button>
-          <button type="button" role="menuitem" onClick={() => choose(() => onTransfer(item))}>
-            Transferir para outro quadro…
-          </button>
+          {onTransfer && (
+            <button type="button" role="menuitem" onClick={() => choose(() => onTransfer(item))}>
+              Transferir para outro quadro…
+            </button>
+          )}
+          {onDiscard && (
+            <button
+              type="button"
+              role="menuitem"
+              className="perigo"
+              onClick={() => choose(() => onDiscard(item))}
+            >
+              Descartar opção…
+            </button>
+          )}
         </div>
       )}
     </div>
