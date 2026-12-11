@@ -1,7 +1,8 @@
+import { useIdParam } from '../components/params';
 import type { BoardSummary, ProjectRole } from '@foton/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import {
   keys,
@@ -161,7 +162,7 @@ function Team({
 }
 
 export function ProjectPage({ secao = 'visao' }: { secao?: 'visao' | 'equipe' }) {
-  const { projectId = '' } = useParams();
+  const projectId = useIdParam('projectId');
   const project = useProject(projectId);
   const org = useOrg(project.data?.organizationId);
   const boards = useBoards(projectId);

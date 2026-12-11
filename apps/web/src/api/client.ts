@@ -59,9 +59,14 @@ interface Options {
  */
 export function apiUrl(path: string): string {
   const pathname = path.split('?')[0]!;
-  if (/(^|\/)\.{1,2}(\/|$)|\\|%2e|%2f|%5c/i.test(pathname) || pathname.includes('#')) {
-    throw new ApiError(400, 'invalid_path', 'Endereço inválido.');
-  }
+  const invalid = () => new ApiError(400, 'invalid_path', 'Endereço inválido.');
+  // O parser de URL descarta tabulações e quebras de linha: "..\t" viraria "..".
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(path) || pathname.includes('#')) throw invalid();
+  if (/(^|\/)\.{1,2}(\/|$)|\\|%2e|%2f|%5c|%3f|%23/i.test(pathname)) throw invalid();
+  // O caminho que o navegador vai pedir precisa ser exatamente o montado, sem normalização.
+  const url = new URL(`/api/v1${path}`, 'http://api.invalid');
+  if (url.host !== 'api.invalid' || url.pathname !== `/api/v1${pathname}`) throw invalid();
   return `/api/v1${path}`;
 }
 

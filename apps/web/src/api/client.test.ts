@@ -6,10 +6,16 @@ describe('apiUrl', () => {
     expect(apiUrl('/projects/abc/items?q=a/../b')).toBe('/api/v1/projects/abc/items?q=a/../b');
   });
 
-  it.each(['/organizations/x/../../me', '/projects/..', '/boards/a%2F..', '/b/x\\..', '/o/x#y'])(
-    'recusa %s',
-    (path) => {
-      expect(() => apiUrl(path)).toThrow('Endereço inválido.');
-    },
-  );
+  it.each([
+    '/organizations/x/../../me',
+    '/projects/..',
+    '/boards/a%2F..',
+    '/b/x\\..',
+    '/o/x#y',
+    '/o/x/.\t./me',
+    '/o/x%3F/members',
+    '/o/ã/x',
+  ])('recusa %s', (path) => {
+    expect(() => apiUrl(path)).toThrow('Endereço inválido.');
+  });
 });

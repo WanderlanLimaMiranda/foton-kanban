@@ -1,7 +1,8 @@
+import { useIdParam } from '../components/params';
 import type { BoardSummary, Project } from '@foton/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { keys, useBoards, useOrg, useProject } from '../api/queries';
 import { useToast } from '../components/Toast';
@@ -9,7 +10,7 @@ import { ErrorBox, Skeleton, errorMessage } from '../components/ui';
 import { SettingsShell } from './SettingsShell';
 
 export function ProjectSettings() {
-  const { projectId = '' } = useParams();
+  const projectId = useIdParam('projectId');
   const project = useProject(projectId);
   const org = useOrg(project.data?.organizationId);
   const boards = useBoards(projectId);

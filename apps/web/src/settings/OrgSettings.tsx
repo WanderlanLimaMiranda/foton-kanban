@@ -1,7 +1,8 @@
+import { useIdParam } from '../components/params';
 import type { Organization } from '@foton/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { keys, useOrg } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
@@ -10,7 +11,7 @@ import { ErrorBox, Skeleton, errorMessage } from '../components/ui';
 import { SettingsShell } from './SettingsShell';
 
 export function OrgSettings() {
-  const { orgId = '' } = useParams();
+  const orgId = useIdParam('orgId');
   const org = useOrg(orgId);
   const { reloadMe } = useAuth();
   const queryClient = useQueryClient();

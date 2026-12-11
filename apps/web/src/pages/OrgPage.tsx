@@ -1,7 +1,8 @@
+import { useIdParam } from '../components/params';
 import type { OrgRole, Project } from '@foton/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { keys, useOrg, useOrgMembers, useProjects } from '../api/queries';
 import { useMe } from '../auth/AuthContext';
@@ -174,7 +175,7 @@ function Components({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
 }
 
 export function OrgPage({ secao = 'projetos' }: { secao?: 'projetos' | 'componentes' }) {
-  const { orgId = '' } = useParams();
+  const orgId = useIdParam('orgId');
   const org = useOrg(orgId);
   const projects = useProjects(orgId);
   const isAdmin = org.data?.role === 'admin';

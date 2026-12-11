@@ -1,3 +1,4 @@
+import { useIdParam } from '../components/params';
 import { useParams } from 'react-router-dom';
 import { useBoard, useProject } from '../api/queries';
 import { ErrorBox, Skeleton } from '../components/ui';
@@ -15,7 +16,8 @@ const TABS = [
 ] as const;
 
 export function BoardSettings() {
-  const { boardId = '', aba = 'colunas' } = useParams();
+  const boardId = useIdParam('boardId');
+  const { aba = 'colunas' } = useParams();
   const board = useBoard(boardId);
   const project = useProject(board.data?.projectId);
   const b = board.data;
