@@ -155,7 +155,7 @@ function CardChecklist({ item }: { item: WorkItem }) {
               setOpen(true);
             }}
           >
-            + Task
+            + Tarefa
           </button>
         )}
       </div>

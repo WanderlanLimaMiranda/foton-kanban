@@ -29,9 +29,9 @@ const plain = (v: unknown) => {
   return Number.isFinite(n) ? n.toLocaleString('pt-BR') : '—';
 };
 const HOUR_FIELDS: Record<string, string> = {
-  original_estimate: 'Original Estimate',
-  remaining_work: 'Remaining Work',
-  completed_work: 'Completed Work',
+  original_estimate: 'a estimativa original',
+  remaining_work: 'o trabalho restante',
+  completed_work: 'o trabalho concluído',
 };
 const quoted = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : `"${String(v)}"`);
 const link = (v: unknown) => {
@@ -60,17 +60,17 @@ export function describe(e: ActivityEntry, type?: WorkItemType): string {
     case 'assignee':
       return to ? `atribuiu a ${named(to)}` : `tirou o responsável (${named(from)})`;
     case 'estimate':
-      return `mudou ${(type && ESTIMATE_LABELS[type]) ?? 'Story Points / Effort'} de ${plain(from)} para ${plain(to)}`;
+      return `mudou ${(type && ESTIMATE_LABELS[type]) ?? 'Pontos de História / Esforço'} de ${plain(from)} para ${plain(to)}`;
     case 'original_estimate':
     case 'remaining_work':
     case 'completed_work':
       return `mudou ${HOUR_FIELDS[e.field]} de ${hours(from)} para ${hours(to)}`;
     case 'task_state':
-      return `mudou o State de ${TASK_STATE_LABELS[from as TaskState] ?? text(from)} para ${
+      return `mudou o estado de ${TASK_STATE_LABELS[from as TaskState] ?? text(from)} para ${
         TASK_STATE_LABELS[to as TaskState] ?? text(to)
       }`;
     case 'activity':
-      return `mudou a Activity para ${TASK_ACTIVITY_LABELS[to as TaskActivity] ?? '—'}`;
+      return `mudou a atividade para ${TASK_ACTIVITY_LABELS[to as TaskActivity] ?? '—'}`;
     case 'tags':
       return `mudou as tags para ${
         Array.isArray(to) && to.length > 0 ? (to as string[]).join(', ') : 'nenhuma'

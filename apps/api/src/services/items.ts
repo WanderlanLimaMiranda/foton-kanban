@@ -965,7 +965,7 @@ export async function listProjectItems(
     ItemRow & { board_name: string; column_name: string; column_state: WorkItemListEntry['state'] }
   >(
     `SELECT wi.*, b.name AS board_name,
-            coalesce(col.name, initcap(wi.task_state::text)) AS column_name,
+            coalesce(col.name, CASE wi.task_state WHEN 'new' THEN 'Novo' WHEN 'active' THEN 'Ativo' WHEN 'closed' THEN 'Fechado' END) AS column_name,
             ${STATE_SQL} AS column_state
        FROM (${ITEM_SELECT}) wi
        JOIN boards b ON b.id = wi.board_id

@@ -16,7 +16,7 @@ export type BoardItemType = (typeof BOARD_ITEM_TYPES)[number];
 /** Tipos que recebem tarefas filhas (categoria de requisitos do processo Agile). */
 export const TASK_PARENT_TYPES = ['story', 'bug'] as const;
 
-/** Tipos com horas (Original Estimate, Remaining Work, Completed Work). */
+/** Tipos com horas (estimativa original, trabalho restante, trabalho concluído). */
 export const HOURS_TYPES = ['task', 'bug'] as const;
 
 export const hasHours = (type: WorkItemType) => (HOURS_TYPES as readonly string[]).includes(type);
@@ -30,9 +30,9 @@ export const canHaveTasks = (type: WorkItemType) =>
  */
 export const ESTIMATE_LABELS: Record<WorkItemType, string | null> = {
   story: null,
-  bug: 'Story Points',
-  feature: 'Effort',
-  epic: 'Effort',
+  bug: 'Pontos de História',
+  feature: 'Esforço',
+  epic: 'Esforço',
   task: null,
 };
 
@@ -40,9 +40,9 @@ export const TASK_STATES = ['new', 'active', 'closed'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
 export const TASK_STATE_LABELS: Record<TaskState, string> = {
-  new: 'New',
-  active: 'Active',
-  closed: 'Closed',
+  new: 'Novo',
+  active: 'Ativo',
+  closed: 'Fechado',
 };
 
 /** Categoria do estado da tarefa, equivalente ao mapeamento das colunas. */
@@ -63,12 +63,12 @@ export const TASK_ACTIVITIES = [
 export type TaskActivity = (typeof TASK_ACTIVITIES)[number];
 
 export const TASK_ACTIVITY_LABELS: Record<TaskActivity, string> = {
-  deployment: 'Deployment',
+  deployment: 'Implantação',
   design: 'Design',
-  development: 'Development',
-  documentation: 'Documentation',
-  requirements: 'Requirements',
-  testing: 'Testing',
+  development: 'Desenvolvimento',
+  documentation: 'Documentação',
+  requirements: 'Requisitos',
+  testing: 'Teste',
 };
 
 export const COLUMN_STATES = ['todo', 'in_progress', 'done'] as const;

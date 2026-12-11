@@ -147,7 +147,7 @@ export function ItemDialog({
     e.preventDefault();
     if (!dirty) return;
     if (NUMBER_FIELDS.some((k) => k in changes && Number.isNaN(changes[k]))) {
-      setError('Story Points, Effort e horas precisam ser números.');
+      setError('Pontos de História, Esforço e horas precisam ser números.');
       return;
     }
     setBusy(true);
@@ -240,7 +240,7 @@ export function ItemDialog({
         {isTask ? (
           <>
             <label>
-              State
+              Estado
               <select
                 value={form.taskState}
                 onChange={(e) => set('taskState', e.target.value)}
@@ -254,7 +254,7 @@ export function ItemDialog({
               </select>
             </label>
             <label>
-              Activity
+              Atividade
               <select
                 value={form.activity}
                 onChange={(e) => set('activity', e.target.value)}
@@ -327,12 +327,12 @@ export function ItemDialog({
         )}
         {hasHours(form.type) && (
           <fieldset className="full effort-fields">
-            <legend>Effort (Hours)</legend>
+            <legend>Esforço (horas)</legend>
             {(
               [
-                ['originalEstimate', 'Original Estimate'],
-                ['remainingWork', 'Remaining Work'],
-                ['completedWork', 'Completed Work'],
+                ['originalEstimate', 'Estimativa original'],
+                ['remainingWork', 'Trabalho restante'],
+                ['completedWork', 'Trabalho concluído'],
               ] as const
             ).map(([k, label]) => (
               <label key={k}>

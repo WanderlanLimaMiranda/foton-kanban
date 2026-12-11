@@ -54,7 +54,7 @@ export function Tasks({ parent, boardId, canEdit }: Props) {
   return (
     <section className="detail-section" aria-labelledby={`tasks-${parent.id}`}>
       <header className="detail-section-header">
-        <h3 id={`tasks-${parent.id}`}>Tasks</h3>
+        <h3 id={`tasks-${parent.id}`}>Tarefas</h3>
         {tasks.length > 0 && (
           <span className="muted">
             {done}/{tasks.length}
@@ -64,15 +64,15 @@ export function Tasks({ parent, boardId, canEdit }: Props) {
       {tasks.length > 0 && (
         <dl className="task-rollup">
           <div>
-            <dt>Original Estimate</dt>
+            <dt>Estimativa original</dt>
             <dd>{formatHours(parent.taskOriginalEstimate)}</dd>
           </div>
           <div>
-            <dt>Remaining Work</dt>
+            <dt>Trabalho restante</dt>
             <dd>{formatHours(parent.taskRemainingWork)}</dd>
           </div>
           <div>
-            <dt>Completed Work</dt>
+            <dt>Trabalho concluído</dt>
             <dd>{formatHours(parent.taskCompletedWork)}</dd>
           </div>
         </dl>
@@ -95,7 +95,7 @@ export function Tasks({ parent, boardId, canEdit }: Props) {
             <span className={`task-state state-${task.taskState}`}>
               {task.taskState && TASK_STATE_LABELS[task.taskState]}
             </span>
-            <span className="task-hours" title="Remaining Work">
+            <span className="task-hours" title="Trabalho restante">
               {task.remainingWork !== null ? formatHours(task.remainingWork) : ''}
             </span>
             {task.assignee ? (

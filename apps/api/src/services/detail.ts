@@ -23,7 +23,7 @@ const REF_SELECT = `
   SELECT wi.id, p.key || '-' || wi.number AS key, wi.title, wi.type, wi.board_id,
          b.name AS board_name,
          -- A tarefa não tem coluna: mostra o estado próprio e a categoria dele.
-         coalesce(c.name, initcap(wi.task_state::text)) AS column_name,
+         coalesce(c.name, CASE wi.task_state WHEN 'new' THEN 'Novo' WHEN 'active' THEN 'Ativo' WHEN 'closed' THEN 'Fechado' END) AS column_name,
          coalesce(c.state::text, CASE wi.task_state WHEN 'new' THEN 'todo'
            WHEN 'active' THEN 'in_progress' WHEN 'closed' THEN 'done' END) AS state,
          wi.deleted_at
