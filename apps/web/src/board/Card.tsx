@@ -1,11 +1,18 @@
-import { CARD_COLOR_LABELS, cardColorFor, type BoardColumn, type WorkItem } from '@foton/shared';
+import {
+  CARD_COLOR_LABELS,
+  ESTIMATE_LABELS,
+  canHaveTasks,
+  cardColorFor,
+  type BoardColumn,
+  type WorkItem,
+} from '@foton/shared';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar } from '../components/ui';
 import { useDismiss } from '../components/useDismiss';
-import { tagColorOf, useCardMenu, useCardStyle } from './cardMenu';
-import { PRIORITY_LABELS, TYPE_LABELS, formatHours, staleDays } from './model';
+import { tagColorOf, useCardMenu, useCardStyle, useCardTasks } from './cardMenu';
+import { PRIORITY_LABELS, TYPE_LABELS, staleDays } from './model';
 
 interface Props {
   item: WorkItem;
@@ -72,17 +79,9 @@ export function CardView({
         </ul>
       )}
       <div className="card-bottom">
-        {fields.estimate && item.estimate !== null && (
-          <span className="estimate" title="Estimativa em horas">
-            {formatHours(item.estimate)}
-          </span>
-        )}
-        {fields.checklist && item.checklistTotal > 0 && (
-          <span
-            className={`anotacao${item.checklistDone === item.checklistTotal ? ' completa' : ''}`}
-            title="Checklist concluída"
-          >
-            ☑ {item.checklistDone}/{item.checklistTotal}
+        {fields.estimate && item.estimate !== null && ESTIMATE_LABELS[item.type] && (
+          <span className="estimate" title={ESTIMATE_LABELS[item.type]!}>
+            {item.estimate.toLocaleString('pt-BR')}
           </span>
         )}
         {fields.counts && item.commentCount > 0 && (
@@ -104,6 +103,100 @@ export function CardView({
             <span className="unassigned">Sem responsável</span>
           ))}
       </div>
+      {fields.checklist && !overlay && canHaveTasks(item.type) && <CardChecklist item={item} />}
+    </div>
+  );
+}
+
+/**
+ * Checklist do cartão: as tarefas filhas, marcáveis no próprio quadro. Os cliques não abrem o
+ * cartão nem começam o arrasto.
+ */
+function CardChecklist({ item }: { item: WorkItem }) {
+  const { byParent, canEdit, onToggle, onAdd, onOpen } = useCardTasks();
+  const tasks = byParent.get(item.id) ?? [];
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [title, setTitle] = useState('');
+  if (tasks.length === 0 && !canEdit) return null;
+  const done = tasks.filter((t) => t.taskState === 'closed').length;
+  const stop = {
+    onClick: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+    onPointerDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+    onKeyDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+  };
+  const submit = async () => {
+    const value = title.trim();
+    if (!value) return;
+    setTitle('');
+    await onAdd(item, value);
+    setOpen(true);
+  };
+  return (
+    <div className="card-checklist" {...stop}>
+      <div className="card-checklist-head">
+        {tasks.length > 0 && (
+          <button
+            type="button"
+            className={`card-checklist-toggle${done === tasks.length ? ' completa' : ''}`}
+            aria-expanded={open}
+            aria-label={`Tarefas: ${done} de ${tasks.length} fechadas`}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <span aria-hidden="true">{open ? '▾' : '▸'}</span> {done}/{tasks.length}
+          </button>
+        )}
+        {canEdit && !adding && (
+          <button
+            type="button"
+            className="card-checklist-add"
+            onClick={() => {
+              setAdding(true);
+              setOpen(true);
+            }}
+          >
+            + Task
+          </button>
+        )}
+      </div>
+      {open && tasks.length > 0 && (
+        <ul className="card-checklist-list">
+          {tasks.map((t) => (
+            <li key={t.id} className={t.taskState === 'closed' ? 'is-done' : undefined}>
+              <input
+                type="checkbox"
+                checked={t.taskState === 'closed'}
+                disabled={!canEdit}
+                aria-label={`Fechar ${t.key}: ${t.title}`}
+                onChange={(e) => onToggle(t, e.target.checked)}
+              />
+              <button type="button" className="link-button" onClick={() => onOpen(t)}>
+                {t.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <input
+          className="card-checklist-input"
+          autoFocus
+          placeholder="Título da tarefa e Enter"
+          aria-label={`Nova tarefa em ${item.key}`}
+          value={title}
+          maxLength={255}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={() => !title.trim() && setAdding(false)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') setAdding(false);
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void submit();
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

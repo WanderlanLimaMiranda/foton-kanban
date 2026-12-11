@@ -3,12 +3,12 @@ import type {
   Attachment,
   Board,
   BoardSummary,
-  ChecklistItem,
   Comment,
   Organization,
   OrgMember,
   Project,
   ProjectMember,
+  WorkItem,
   WorkItemLink,
   WorkItemListEntry,
   WorkItemRef,
@@ -29,7 +29,7 @@ export const keys = {
     ['project', projectId, 'items', query] as const,
   search: (projectId: string, q: string) => ['project', projectId, 'search', q] as const,
   item: (id: string) => ['item', id] as const,
-  itemPart: (id: string, part: 'comments' | 'checklist' | 'links' | 'attachments' | 'history') =>
+  itemPart: (id: string, part: 'comments' | 'tasks' | 'links' | 'attachments' | 'history') =>
     ['item', id, part] as const,
 };
 
@@ -105,10 +105,10 @@ export const useComments = (itemId: string) =>
     queryKey: keys.itemPart(itemId, 'comments'),
     queryFn: () => list<Comment>(`/items/${itemId}/comments`),
   });
-export const useChecklist = (itemId: string) =>
+export const useTasks = (itemId: string) =>
   useQuery({
-    queryKey: keys.itemPart(itemId, 'checklist'),
-    queryFn: () => list<ChecklistItem>(`/items/${itemId}/checklist`),
+    queryKey: keys.itemPart(itemId, 'tasks'),
+    queryFn: () => list<WorkItem>(`/items/${itemId}/tasks`),
   });
 export const useLinks = (itemId: string) =>
   useQuery({
