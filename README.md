@@ -48,12 +48,12 @@ Rodando fora do Docker, aplique as migrações e o seed com
 npm run lint
 npm run format:check
 npm run typecheck
-npm test          # precisa do Postgres de pé (npm run dev:db); cria o banco temporário kanban_test e o apaga ao terminar
+npm test          # testes do pacote compartilhado e da interface (não usam banco)
 npm run build
 ```
 
-Os testes da API rodam contra um Postgres real e cobrem autenticação, autorização (incluindo isolamento
-entre organizações e projetos) e integridade do modelo.
+A API não tem testes automatizados: o projeto usa um único banco (`kanban`) e não mantém banco de
+testes. Mudanças na API são conferidas pelo tipo, pelo lint e manualmente.
 
 ## Variáveis de ambiente
 
@@ -63,7 +63,6 @@ Todas em `.env` (veja `.env.example`). `npm run setup` gera os segredos.
 | ------------------------------- | ------------------------- | ---------------------------------------------------------- |
 | `POSTGRES_PASSWORD`             | gerada                    | Senha do Postgres (obrigatória no Compose)                 |
 | `DATABASE_URL`                  | `…@localhost:5433/kanban` | Conexão da API fora do Docker                              |
-| `TEST_DATABASE_URL`             | `…/kanban_test`           | Banco temporário dos testes: criado no início e apagado no fim de cada `npm test`; precisa ser diferente do banco do sistema |
 | `JWT_SECRET`                    | gerado                    | Assinatura do token de acesso; mínimo de 32 caracteres     |
 | `ACCESS_TOKEN_TTL_SECONDS`      | `900`                     | Validade do token de acesso                                |
 | `REFRESH_TOKEN_TTL_DAYS`        | `30`                      | Validade da sessão (cookie de renovação)                   |
@@ -81,7 +80,7 @@ Em produção a API se recusa a subir com `JWT_SECRET` ausente, curto ou igual a
 ## Estrutura
 
 ```
-apps/api         Fastify + Postgres (migrações SQL, rotas, serviços, testes)
+apps/api         Fastify + Postgres (migrações SQL, rotas e serviços)
 apps/web         React + Vite (SPA servida pelo Nginx)
 packages/shared  Tipos, esquemas Zod e regras compartilhadas
 infra/           Nginx e scripts de inicialização do banco
