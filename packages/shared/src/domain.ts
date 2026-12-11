@@ -20,15 +20,16 @@ export const TASK_PARENT_TYPES = ['story', 'bug'] as const;
 export const HOURS_TYPES = ['task', 'bug'] as const;
 
 export const hasHours = (type: WorkItemType) => (HOURS_TYPES as readonly string[]).includes(type);
+export const hasEstimate = (type: WorkItemType) => ESTIMATE_LABELS[type] !== null;
 export const canHaveTasks = (type: WorkItemType) =>
   (TASK_PARENT_TYPES as readonly string[]).includes(type);
 
 /**
- * Campo de tamanho de cada tipo, gravado em estimate: Story Points na história e no bug,
- * Effort na feature e no épico. A tarefa não tem: é estimada em horas.
+ * Campo de tamanho de cada tipo, gravado em estimate: Story Points no bug, Effort na feature e
+ * no épico. História e tarefa não têm: a estimativa fica nas horas das tarefas.
  */
 export const ESTIMATE_LABELS: Record<WorkItemType, string | null> = {
-  story: 'Story Points',
+  story: null,
   bug: 'Story Points',
   feature: 'Effort',
   epic: 'Effort',

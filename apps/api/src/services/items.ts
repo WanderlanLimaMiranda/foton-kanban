@@ -1,6 +1,7 @@
 import {
   canHaveTasks,
   evenPositions,
+  hasEstimate,
   hasHours,
   type CreateTaskInput,
   positionBetween,
@@ -154,6 +155,15 @@ function assertHours(type: string, input: Record<string, unknown>): void {
   );
   if (given && !hasHours(type as WorkItem['type'])) {
     throw unprocessable('hours_not_allowed', 'Horas só existem em tarefa e bug');
+  }
+}
+
+function assertEstimate(type: string, estimate: number | null | undefined): void {
+  if (estimate != null && !hasEstimate(type as WorkItem['type'])) {
+    throw unprocessable(
+      'estimate_not_allowed',
+      'História e tarefa não têm estimativa própria: as horas ficam nas tarefas',
+    );
   }
 }
 
@@ -355,6 +365,7 @@ export async function createItem(
   input: CreateItemInput,
 ): Promise<WorkItem> {
   assertHours(input.type, input);
+  assertEstimate(input.type, input.estimate);
   const column = await lockColumn(client, boardId, input.columnId ?? null);
   const swimlaneId = await findSwimlane(client, boardId, input.swimlaneId ?? null);
   const wip = await checkWip(client, column, null);
@@ -510,10 +521,8 @@ export async function updateItem(
   if (!isTask && (input.taskState !== undefined || input.activity != null)) {
     throw unprocessable('task_fields', 'Estado e atividade de tarefa só existem em tarefas');
   }
-  if (isTask && input.estimate != null) {
-    throw unprocessable('task_no_estimate', 'Tarefa é estimada em horas, sem Story Points');
-  }
   const nextType = input.type ?? item.type;
+  assertEstimate(nextType, input.estimate);
   assertHours(nextType, input);
   // Ao virar um tipo sem horas, as horas deixam de existir, como os campos de outro tipo.
   const keepHours = hasHours(nextType as WorkItem['type']);
@@ -524,7 +533,12 @@ export async function updateItem(
     description: input.description !== undefined ? input.description : item.description,
     priority: input.priority ?? item.priority,
     assignee_id: input.assigneeId !== undefined ? input.assigneeId : item.assignee_id,
-    estimate: input.estimate !== undefined ? input.estimate : item.estimate,
+    // Ao virar história, a estimativa própria deixa de existir.
+    estimate: hasEstimate(nextType as WorkItem['type'])
+      ? input.estimate !== undefined
+        ? input.estimate
+        : item.estimate
+      : null,
     original_estimate: keepHours
       ? input.originalEstimate !== undefined
         ? input.originalEstimate
