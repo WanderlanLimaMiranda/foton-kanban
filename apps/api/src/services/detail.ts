@@ -1,15 +1,12 @@
 import {
-  evenPositions,
-  positionBetween,
+  canHaveTasks,
   type ActivityEntry,
-  type ChecklistItem,
   type ColumnState,
   type Comment,
   type CreateCommentInput,
   type CreateLinkInput,
   type LinkRelation,
   type LinkType,
-  type UpdateChecklistItemInput,
   type UserSummary,
   type WorkItemLink,
   type WorkItemRef,
@@ -24,11 +21,16 @@ import { userSummary, type UserRow } from './mappers';
 
 const REF_SELECT = `
   SELECT wi.id, p.key || '-' || wi.number AS key, wi.title, wi.type, wi.board_id,
-         b.name AS board_name, c.name AS column_name, c.state, wi.deleted_at
+         b.name AS board_name,
+         -- A tarefa não tem coluna: mostra o estado próprio e a categoria dele.
+         coalesce(c.name, initcap(wi.task_state::text)) AS column_name,
+         coalesce(c.state::text, CASE wi.task_state WHEN 'new' THEN 'todo'
+           WHEN 'active' THEN 'in_progress' WHEN 'closed' THEN 'done' END) AS state,
+         wi.deleted_at
     FROM work_items wi
     JOIN projects p ON p.id = wi.project_id
     JOIN boards b ON b.id = wi.board_id
-    JOIN board_columns c ON c.id = wi.column_id`;
+    LEFT JOIN board_columns c ON c.id = wi.column_id`;
 
 interface RefRow {
   id: string;
@@ -163,6 +165,25 @@ export async function listLinks(db: Queryable, itemId: string): Promise<WorkItem
   }));
 }
 
+/** Regras de hierarquia do Azure Boards para tarefas: só história ou bug têm tarefa como filha. */
+async function assertParentTypes(client: Client, parentId: string, childId: string): Promise<void> {
+  const { rows } = await client.query<{ id: string; type: WorkItemType }>(
+    'SELECT id, type FROM work_items WHERE id = ANY($1::uuid[])',
+    [[parentId, childId]],
+  );
+  const parent = rows.find((r) => r.id === parentId)?.type;
+  const child = rows.find((r) => r.id === childId)?.type;
+  if (parent === 'task') {
+    throw unprocessable('task_cannot_be_parent', 'Uma tarefa não pode ser pai de outro item');
+  }
+  if (child === 'task' && !canHaveTasks(parent!)) {
+    throw unprocessable(
+      'invalid_task_parent',
+      'O pai de uma tarefa precisa ser uma história ou bug',
+    );
+  }
+}
+
 export async function createLink(
   client: Client,
   actorId: string,
@@ -181,6 +202,7 @@ export async function createLink(
     throw unprocessable('invalid_link_target', 'O item vinculado precisa ser do mesmo projeto');
   }
   const { source, target: targetId, type } = storageFor(input.relation, item.id, input.targetId);
+  if (type === 'parent') await assertParentTypes(client, source, targetId);
   const existing = await client.query(
     'SELECT 1 FROM work_item_links WHERE source_id = $1 AND target_id = $2 AND type = $3',
     [source, targetId, type],
@@ -314,149 +336,6 @@ export async function createComment(
   );
   const [comment] = await commentsWhere(client, 'c.id', rows[0]!.id);
   return comment!;
-}
-
-// Checklist ----------------------------------------------------------------------
-
-interface ChecklistRow {
-  id: string;
-  item_id: string;
-  text: string;
-  done: boolean;
-  position: number;
-}
-
-const toChecklist = (r: ChecklistRow): ChecklistItem => ({
-  id: r.id,
-  itemId: r.item_id,
-  text: r.text,
-  done: r.done,
-  position: r.position,
-});
-
-export async function listChecklist(db: Queryable, itemId: string): Promise<ChecklistItem[]> {
-  const { rows } = await db.query<ChecklistRow>(
-    'SELECT id, item_id, text, done, position FROM checklist_items WHERE item_id = $1 ORDER BY position, id',
-    [itemId],
-  );
-  return rows.map(toChecklist);
-}
-
-export async function createChecklistItem(
-  client: Client,
-  actorId: string,
-  itemId: string,
-  text: string,
-): Promise<ChecklistItem> {
-  // Trava o item para que duas inclusões simultâneas não recebam a mesma posição.
-  await client.query('SELECT id FROM work_items WHERE id = $1 FOR UPDATE', [itemId]);
-  const last = await client.query<{ max: number | null }>(
-    'SELECT max(position) AS max FROM checklist_items WHERE item_id = $1',
-    [itemId],
-  );
-  const position = positionBetween(last.rows[0]?.max ?? null, null)!;
-  const { rows } = await client.query<ChecklistRow>(
-    `INSERT INTO checklist_items (item_id, text, position) VALUES ($1, $2, $3)
-     RETURNING id, item_id, text, done, position`,
-    [itemId, text, position],
-  );
-  await logActivity(client, itemId, actorId, 'checklist_added', null, text);
-  return toChecklist(rows[0]!);
-}
-
-export async function checklistItemOwner(
-  db: Queryable,
-  checklistId: string,
-): Promise<{ item_id: string; project_id: string }> {
-  const { rows } = await db.query<{ item_id: string; project_id: string }>(
-    `SELECT ci.item_id, wi.project_id
-       FROM checklist_items ci JOIN work_items wi ON wi.id = ci.item_id
-      WHERE ci.id = $1 AND wi.deleted_at IS NULL`,
-    [checklistId],
-  );
-  if (!rows[0]) throw notFound();
-  return rows[0];
-}
-
-export async function updateChecklistItem(
-  client: Client,
-  actorId: string,
-  checklistId: string,
-  input: UpdateChecklistItemInput,
-): Promise<ChecklistItem> {
-  const current = await client.query<ChecklistRow>(
-    'SELECT id, item_id, text, done, position FROM checklist_items WHERE id = $1 FOR UPDATE',
-    [checklistId],
-  );
-  const row = current.rows[0];
-  if (!row) throw notFound();
-
-  let position = row.position;
-  if (input.index !== undefined) {
-    await client.query('SELECT id FROM work_items WHERE id = $1 FOR UPDATE', [row.item_id]);
-    const siblings = await client.query<{ id: string; position: number }>(
-      `SELECT id, position FROM checklist_items WHERE item_id = $1 AND id <> $2
-        ORDER BY position, id`,
-      [row.item_id, checklistId],
-    );
-    const list = siblings.rows;
-    const i = Math.min(input.index, list.length);
-    const between = positionBetween(list[i - 1]?.position ?? null, list[i]?.position ?? null);
-    if (between !== null) {
-      position = between;
-    } else {
-      const ordered = [
-        ...list.slice(0, i).map((r) => r.id),
-        checklistId,
-        ...list.slice(i).map((r) => r.id),
-      ];
-      const positions = evenPositions(ordered.length);
-      await client.query(
-        `UPDATE checklist_items c SET position = v.pos
-           FROM unnest($1::uuid[], $2::numeric[]) AS v(id, pos) WHERE c.id = v.id`,
-        [ordered, positions],
-      );
-      position = positions[i]!;
-    }
-  }
-
-  const text = input.text ?? row.text;
-  const done = input.done ?? row.done;
-  const { rows } = await client.query<ChecklistRow>(
-    `UPDATE checklist_items SET text = $2, done = $3, position = $4 WHERE id = $1
-     RETURNING id, item_id, text, done, position`,
-    [checklistId, text, done, position],
-  );
-  if (done !== row.done) {
-    await logActivity(
-      client,
-      row.item_id,
-      actorId,
-      'checklist_done',
-      { text, done: row.done },
-      {
-        text,
-        done,
-      },
-    );
-  }
-  if (text !== row.text) {
-    await logActivity(client, row.item_id, actorId, 'checklist_text', row.text, text);
-  }
-  return toChecklist(rows[0]!);
-}
-
-export async function deleteChecklistItem(
-  client: Client,
-  actorId: string,
-  checklistId: string,
-): Promise<void> {
-  const { rows } = await client.query<{ item_id: string; text: string }>(
-    'DELETE FROM checklist_items WHERE id = $1 RETURNING item_id, text',
-    [checklistId],
-  );
-  if (!rows[0]) throw notFound();
-  await logActivity(client, rows[0].item_id, actorId, 'checklist_removed', rows[0].text, null);
 }
 
 // Histórico --------------------------------------------------------------------------

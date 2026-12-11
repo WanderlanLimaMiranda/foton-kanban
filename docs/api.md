@@ -124,10 +124,8 @@ Todas as alterações de item devolvem o item com a nova `version`.
 | GET    | `/projects/:id/search?q&limit`    | viewer       | Busca por número (`12`, `KB-12`) ou título; até 50 resultados |
 | GET    | `/items/:id/comments`             | viewer       | |
 | POST   | `/items/:id/comments`             | member       | `{body, mentions?: uuid[]}`; menções só de membros do projeto |
-| GET    | `/items/:id/checklist`            | viewer       | |
-| POST   | `/items/:id/checklist`            | member       | `{text}`; entra no fim |
-| PATCH  | `/checklist/:id`                  | member       | `{text?, done?, index?}` |
-| DELETE | `/checklist/:id`                  | member       | |
+| GET    | `/items/:id/tasks`                | viewer       | Tarefas filhas (checklist do cartão) |
+| POST   | `/items/:id/tasks`                | member       | `{title, assigneeId?, activity?, originalEstimate?, remainingWork?, completedWork?}`; só em história ou bug; nasce em New |
 | GET    | `/items/:id/links`                | viewer       | Cada vínculo vem com a relação vista do item pedido (`blocks` ↔ `blocked_by` etc.) |
 | POST   | `/items/:id/links`                | member       | `{relation, targetId}`; relações: `parent`, `child`, `related`, `blocks`, `blocked_by`, `duplicates`, `duplicated_by` |
 | DELETE | `/links/:id`                      | member       | |
@@ -137,7 +135,7 @@ Todas as alterações de item devolvem o item com a nova `version`.
 | DELETE | `/attachments/:id`                | member       | Só o autor ou um admin do projeto |
 | GET    | `/items/:id/history?limit&cursor` | viewer       | Mais recente primeiro; `{data, nextCursor}` |
 
-Vínculos, comentários, checklist e anexos também geram entradas no histórico do item.
+Vínculos, comentários, tarefas e anexos também geram entradas no histórico do item.
 
 ## Minha conta
 

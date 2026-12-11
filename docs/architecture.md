@@ -18,7 +18,7 @@ organizations ─┬─ memberships (componentes: org_role admin|member)
                └─ projects ─┬─ project_members (equipe: viewer|member|admin)
                             └─ boards ─┬─ board_columns (estado, WIP, divisão Fazendo/Feito)
                                        ├─ swimlanes (padrão e expedite)
-                                       └─ work_items ─ links, comentários, anexos, checklist,
+                                       └─ work_items ─ links, comentários, anexos, tarefas,
                                                        activity_log, column_transitions
 ```
 

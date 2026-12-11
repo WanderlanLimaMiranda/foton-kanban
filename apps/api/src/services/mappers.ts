@@ -4,6 +4,8 @@ import type {
   ProjectRole,
   Swimlane,
   SwimlaneKind,
+  TaskActivity,
+  TaskState,
   UserSummary,
   WorkItem,
   WorkItemType,
@@ -73,10 +75,10 @@ export interface ItemRow {
   type: WorkItemType;
   title: string;
   description: string | null;
-  column_id: string;
+  column_id: string | null;
   is_column_done: boolean;
-  swimlane_id: string;
-  position: number;
+  swimlane_id: string | null;
+  position: number | null;
   priority: number;
   assignee_id: string | null;
   assignee_name: string | null;
@@ -84,6 +86,12 @@ export interface ItemRow {
   assignee_avatar_url: string | null;
   created_by: string;
   estimate: number | null;
+  original_estimate: number | null;
+  remaining_work: number | null;
+  completed_work: number | null;
+  activity: TaskActivity | null;
+  task_state: TaskState | null;
+  parent_id: string | null;
   blocked: boolean;
   blocked_reason: string | null;
   tags: string[];
@@ -92,8 +100,11 @@ export interface ItemRow {
   column_entered_at: Date;
   comment_count: number;
   attachment_count: number;
-  checklist_done: number;
-  checklist_total: number;
+  task_total: number;
+  task_done: number;
+  task_remaining_work: number;
+  task_completed_work: number;
+  task_original_estimate: number;
   discarded_at: Date | null;
   discard_reason: string | null;
   version: number;
@@ -128,6 +139,12 @@ export const toWorkItem = (r: ItemRow): WorkItem => ({
     : null,
   createdBy: r.created_by,
   estimate: r.estimate,
+  originalEstimate: r.original_estimate,
+  remainingWork: r.remaining_work,
+  completedWork: r.completed_work,
+  activity: r.activity,
+  taskState: r.task_state,
+  parentId: r.parent_id,
   blocked: r.blocked,
   blockedReason: r.blocked_reason,
   tags: r.tags,
@@ -136,8 +153,11 @@ export const toWorkItem = (r: ItemRow): WorkItem => ({
   columnEnteredAt: r.column_entered_at.toISOString(),
   commentCount: r.comment_count,
   attachmentCount: r.attachment_count,
-  checklistDone: r.checklist_done,
-  checklistTotal: r.checklist_total,
+  taskTotal: r.task_total,
+  taskDone: r.task_done,
+  taskRemainingWork: r.task_remaining_work,
+  taskCompletedWork: r.task_completed_work,
+  taskOriginalEstimate: r.task_original_estimate,
   discardedAt: iso(r.discarded_at),
   discardReason: r.discard_reason,
   version: r.version,

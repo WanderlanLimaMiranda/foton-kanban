@@ -1,10 +1,8 @@
 import {
-  createChecklistItemSchema,
   createCommentSchema,
   createLinkSchema,
   searchQuerySchema,
   transferItemSchema,
-  updateChecklistItemSchema,
 } from '@foton/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -12,20 +10,15 @@ import { tx } from '../db';
 import { requireItem, requireProject } from '../lib/authz';
 import { uuidParam } from '../lib/http';
 import {
-  checklistItemOwner,
-  createChecklistItem,
   createComment,
   createLink,
-  deleteChecklistItem,
   deleteLink,
   linkProject,
-  listChecklist,
   listComments,
   listHistory,
   listLinks,
   liveItem,
   searchItems,
-  updateChecklistItem,
 } from '../services/detail';
 import { transferItem } from '../services/items';
 
@@ -81,43 +74,6 @@ export async function itemDetailRoutes(app: FastifyInstance) {
       return createComment(client, request.userId, item, input);
     });
     return reply.status(201).send(comment);
-  });
-
-  // Checklist ------------------------------------------------------------------------------
-  app.get('/items/:id/checklist', async (request) => {
-    const itemId = uuidParam(request.params);
-    await access(app.db, request.userId, itemId, 'viewer');
-    return { data: await listChecklist(app.db, itemId) };
-  });
-
-  app.post('/items/:id/checklist', async (request, reply) => {
-    const itemId = uuidParam(request.params);
-    const { text } = createChecklistItemSchema.parse(request.body);
-    const entry = await tx(app.db, async (client) => {
-      await access(client, request.userId, itemId, 'member');
-      return createChecklistItem(client, request.userId, itemId, text);
-    });
-    return reply.status(201).send(entry);
-  });
-
-  app.patch('/checklist/:id', async (request) => {
-    const checklistId = uuidParam(request.params);
-    const input = updateChecklistItemSchema.parse(request.body);
-    return tx(app.db, async (client) => {
-      const owner = await checklistItemOwner(client, checklistId);
-      await requireProject(client, request.userId, owner.project_id, 'member');
-      return updateChecklistItem(client, request.userId, checklistId, input);
-    });
-  });
-
-  app.delete('/checklist/:id', async (request, reply) => {
-    const checklistId = uuidParam(request.params);
-    await tx(app.db, async (client) => {
-      const owner = await checklistItemOwner(client, checklistId);
-      await requireProject(client, request.userId, owner.project_id, 'member');
-      await deleteChecklistItem(client, request.userId, checklistId);
-    });
-    return reply.status(204).send();
   });
 
   // Vínculos ----------------------------------------------------------------------------------
