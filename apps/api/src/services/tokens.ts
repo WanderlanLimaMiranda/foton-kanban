@@ -138,3 +138,18 @@ export async function endSession(
     [sha256(presented)],
   );
 }
+
+/** Revoga todas as sessões da pessoa, menos a do token apresentado (troca de senha). */
+export async function endOtherSessions(
+  db: Queryable,
+  userId: string,
+  presented: string | undefined,
+): Promise<void> {
+  await db.query(
+    `UPDATE refresh_tokens SET revoked_at = now()
+      WHERE user_id = $1 AND revoked_at IS NULL
+        AND family_id IS DISTINCT FROM
+            (SELECT family_id FROM refresh_tokens WHERE token_hash = $2 AND user_id = $1)`,
+    [userId, presented ? sha256(presented) : null],
+  );
+}

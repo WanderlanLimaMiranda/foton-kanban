@@ -1,4 +1,10 @@
-import { loginSchema, registerSchema, type Me, type OrgRole } from '@foton/shared';
+import {
+  loginSchema,
+  registerSchema,
+  type Me,
+  type OrgRole,
+  type UserPreferences,
+} from '@foton/shared';
 import type { FastifyInstance } from 'fastify';
 import { AppError, unauthorized } from '../errors';
 import { LoginThrottle } from '../lib/login-throttle';
@@ -80,8 +86,8 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.get('/auth/me', { onRequest: app.authenticate }, async (request): Promise<Me> => {
-    const { rows } = await app.db.query<UserRow>(
-      'SELECT id, name, email, avatar_url FROM users WHERE id = $1',
+    const { rows } = await app.db.query<UserRow & { preferences: UserPreferences }>(
+      'SELECT id, name, email, avatar_url, preferences FROM users WHERE id = $1',
       [request.userId],
     );
     if (!rows[0]) throw unauthorized();
@@ -91,6 +97,10 @@ export async function authRoutes(app: FastifyInstance) {
         WHERE m.user_id = $1 ORDER BY o.name`,
       [request.userId],
     );
-    return { ...userSummary(rows[0]), organizations: orgs.rows };
+    return {
+      ...userSummary(rows[0]),
+      organizations: orgs.rows,
+      preferences: rows[0].preferences ?? {},
+    };
   });
 }

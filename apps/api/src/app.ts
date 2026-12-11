@@ -9,10 +9,12 @@ import { loadConfig, type Config } from './config';
 import { createPool, type Pool } from './db';
 import { errorHandler, notFound, unauthorized } from './errors';
 import { attachmentRoutes } from './routes/attachments';
+import { boardConfigRoutes } from './routes/board-config';
 import { authRoutes } from './routes/auth';
 import { boardRoutes } from './routes/boards';
 import { itemDetailRoutes } from './routes/item-detail';
 import { itemRoutes } from './routes/items';
+import { meRoutes } from './routes/me';
 import { organizationRoutes } from './routes/organizations';
 import { projectRoutes } from './routes/projects';
 
@@ -85,6 +87,8 @@ export async function buildApp(options: BuildOptions = {}): Promise<FastifyInsta
       await api.register(itemRoutes);
       await api.register(itemDetailRoutes);
       await api.register(attachmentRoutes);
+      await api.register(boardConfigRoutes);
+      await api.register(meRoutes);
     },
     { prefix: '/api/v1' },
   );
