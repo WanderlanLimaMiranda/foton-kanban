@@ -48,7 +48,7 @@ export const RULE_FIELD_LABELS: Record<RuleField, string> = {
   assignee: 'Responsável',
   tag: 'Tag',
   blocked: 'Bloqueado',
-  estimate: 'Estimativa',
+  estimate: 'Estimativa (horas)',
   staleDays: 'Dias parado',
   title: 'Título',
 };
@@ -99,7 +99,7 @@ export type CardField = (typeof CARD_FIELDS)[number];
 export const CARD_FIELD_LABELS: Record<CardField, string> = {
   assignee: 'Responsável',
   tags: 'Tags',
-  estimate: 'Estimativa',
+  estimate: 'Estimativa (horas)',
   priority: 'Prioridade',
   stale: 'Marcador de item parado',
   counts: 'Contagem de comentários e anexos',

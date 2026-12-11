@@ -1,12 +1,17 @@
 import { LINK_RELATION_LABELS, type ActivityEntry, type LinkRelation } from '@foton/shared';
 import { useHistory } from '../../api/queries';
 import { Avatar, ErrorBox, Skeleton } from '../../components/ui';
-import { PRIORITY_LABELS, TYPE_LABELS } from '../model';
+import { PRIORITY_LABELS, TYPE_LABELS, formatHours } from '../model';
 import { relativeTime } from './Comments';
 
 const named = (v: unknown) =>
   v && typeof v === 'object' && 'name' in v ? String((v as { name: unknown }).name ?? '—') : '—';
 const text = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v));
+/** Estimativa em horas; o banco devolve numeric como texto ("1.50"). */
+const hours = (v: unknown) => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) ? formatHours(n) : '—';
+};
 const quoted = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : `"${String(v)}"`);
 const link = (v: unknown) => {
   const l = v as { relation?: LinkRelation; key?: string } | null;
@@ -34,7 +39,7 @@ export function describe(e: ActivityEntry): string {
     case 'assignee':
       return to ? `atribuiu a ${named(to)}` : `tirou o responsável (${named(from)})`;
     case 'estimate':
-      return `mudou a estimativa de ${text(from)} para ${text(to)} pontos`;
+      return `mudou a estimativa de ${hours(from)} para ${hours(to)}`;
     case 'tags':
       return `mudou as tags para ${
         Array.isArray(to) && to.length > 0 ? (to as string[]).join(', ') : 'nenhuma'

@@ -244,9 +244,10 @@ export function ItemDialog({
           </select>
         </label>
         <label>
-          Estimativa (pontos)
+          Estimativa (horas)
           <input
             inputMode="decimal"
+            placeholder="Ex.: 4 ou 1,5"
             value={form.estimate}
             onChange={(e) => set('estimate', e.target.value)}
             readOnly={ro}

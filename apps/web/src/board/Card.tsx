@@ -5,7 +5,7 @@ import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar } from '../components/ui';
 import { useDismiss } from '../components/useDismiss';
 import { tagColorOf, useCardMenu, useCardStyle } from './cardMenu';
-import { PRIORITY_LABELS, TYPE_LABELS, staleDays } from './model';
+import { PRIORITY_LABELS, TYPE_LABELS, formatHours, staleDays } from './model';
 
 interface Props {
   item: WorkItem;
@@ -73,8 +73,8 @@ export function CardView({
       )}
       <div className="card-bottom">
         {fields.estimate && item.estimate !== null && (
-          <span className="estimate" title="Estimativa em pontos">
-            {item.estimate} pt
+          <span className="estimate" title="Estimativa em horas">
+            {formatHours(item.estimate)}
           </span>
         )}
         {fields.checklist && item.checklistTotal > 0 && (

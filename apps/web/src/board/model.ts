@@ -104,6 +104,11 @@ export const TYPE_LABELS: Record<WorkItem['type'], string> = {
   epic: 'Épico',
 };
 
+const hoursFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+
+/** Estimativa em horas, no formato brasileiro (ex.: 1,5 h). */
+export const formatHours = (hours: number) => `${hoursFmt.format(hours)} h`;
+
 export const PRIORITY_LABELS: Record<number, string> = {
   1: 'Crítica',
   2: 'Alta',
