@@ -54,7 +54,10 @@ services:
       timeout: 3s
       retries: 10
       start_period: 10s
-    networks: [internal]
+    networks:
+      internal:
+        # Nome usado pelo Nginx; ver infra/nginx/nginx.conf.
+        aliases: [api.kanban.internal]
     restart: unless-stopped
 
   web:
