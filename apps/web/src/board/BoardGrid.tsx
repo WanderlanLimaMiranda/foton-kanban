@@ -28,7 +28,7 @@ import {
 } from '@dnd-kit/sortable';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CardView, SortableCard } from './Card';
-import { ColumnPolicies } from './ColumnPolicies';
+import { PolicyInfo } from './PolicyInfo';
 import { QuickCreate } from './QuickCreate';
 import {
   buildCells,
@@ -274,7 +274,13 @@ export function BoardGrid({
                   </span>
                 )}
                 <span className="column-name">{col.name}</span>
-                <ColumnPolicies column={col} />
+                <PolicyInfo
+                  label={`Políticas da coluna ${col.name}`}
+                  sections={[
+                    { title: 'Definição de pronto', text: col.definitionOfDone },
+                    { title: 'Política de WIP', text: col.wipPolicy },
+                  ]}
+                />
                 <span
                   className="column-count"
                   aria-label={
@@ -301,6 +307,10 @@ export function BoardGrid({
                 <div className="lane-header">
                   {lane.kind === 'expedite' && <span aria-hidden="true">⚡ </span>}
                   {lane.name}
+                  <PolicyInfo
+                    label={`Política da raia ${lane.name}`}
+                    sections={[{ title: 'Política da raia', text: lane.policy }]}
+                  />
                 </div>
               )}
               {board.columns.map((col) => {

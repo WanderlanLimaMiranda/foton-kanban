@@ -1156,6 +1156,90 @@ kbd {
 .politicas-painel p + h3 {
   margin-top: 0.75rem;
 }
+/* Na raia o título é estreito: o painel tem largura própria. */
+.lane-header .politicas-painel {
+  right: auto;
+  width: min(300px, 80vw);
+  font-weight: 400;
+  color: var(--texto);
+}
+.lane-header:has(.politicas-painel) {
+  z-index: 5;
+}
+.lane-header .politicas-botao {
+  color: inherit;
+  margin-left: 0.25rem;
+  vertical-align: middle;
+}
+.lane-expedite .lane-header .politicas-botao:hover {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+.botao-politicas {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.form-politica {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.form-politica textarea {
+  width: 100%;
+}
+.regras header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+.regras h3,
+.regras h4,
+.regras h5,
+.regras p {
+  margin: 0;
+}
+.regras h3 {
+  font-size: 1rem;
+}
+.regras h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  font-size: 0.92rem;
+}
+.regras h4 small {
+  font-weight: 400;
+  color: var(--texto-2);
+}
+.regras h5 {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--texto-2);
+}
+.regras ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-sm);
+}
+.regras li {
+  padding: 0.6rem 0.75rem;
+}
+.regras li + li {
+  border-top: 1px solid var(--borda);
+}
+.regra-texto {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.regras > .regra-texto + .muted {
+  margin-top: 0.6rem;
+}
 .item-pronto {
   padding: 0.6rem 0.75rem;
   background: var(--superficie-2);

@@ -12,6 +12,7 @@ export function GeneralTab({ board }: { board: Board }) {
   const navigate = useNavigate();
   const refresh = useRefreshBoard(board.id, board.projectId);
   const [name, setName] = useState(board.name);
+  const [policy, setPolicy] = useState(board.policy ?? '');
   const [commitment, setCommitment] = useState(board.commitmentColumnId ?? '');
   const [delivery, setDelivery] = useState(board.deliveryColumnId ?? '');
   const pos = (id: string) => board.columns.find((c) => c.id === id)?.position ?? 0;
@@ -55,6 +56,35 @@ export function GeneralTab({ board }: { board: Board }) {
             disabled={save.isPending || !name.trim() || name === board.name}
           >
             Salvar
+          </button>
+        </form>
+      </section>
+      <section className="panel">
+        <h2>Políticas do quadro</h2>
+        <p className="muted">
+          Regras que valem para o quadro todo. Aparecem para todos do projeto no botão Políticas, no
+          topo do quadro.
+        </p>
+        <form
+          className="form-politica"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate({ policy });
+          }}
+        >
+          <textarea
+            rows={5}
+            aria-label="Regras gerais do quadro"
+            value={policy}
+            maxLength={2000}
+            placeholder="Ex.: puxe da direita para a esquerda; reposição do Priorizado às segundas."
+            onChange={(e) => setPolicy(e.target.value)}
+          />
+          <button
+            className="button primary"
+            disabled={save.isPending || policy.trim() === (board.policy ?? '')}
+          >
+            Salvar políticas
           </button>
         </form>
       </section>
