@@ -105,6 +105,9 @@ O IP do cliente só é lido de `X-Forwarded-For` quando há proxies confiáveis 
   conta como concluído. Só valem passagens pelo próprio quadro, e o período nunca começa antes da
   criação dele. Sem ponto de compromisso ou de entrega, vale o estado das colunas. A tela fica em
   `/b/:id/metricas`, com período e filtros na URL.
+- **Políticas da coluna**: definição de pronto e política de WIP são texto puro da coluna. Aparecem no
+  ícone de informação do título; a definição de pronto aparece também no detalhe do item e em um
+  aviso ao mover o cartão para a coluna, sem impedir o movimento.
 - **Exclusão** é lógica (`deleted_at`) e pode ser desfeita (`POST /items/:id/restore`).
 - **Upstream e downstream**: cada quadro tem ponto de compromisso e ponto de entrega
   (`boards.commitment_column_id` e `delivery_column_id`, com FK composta que garante coluna do

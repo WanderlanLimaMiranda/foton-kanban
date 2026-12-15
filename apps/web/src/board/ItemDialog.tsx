@@ -237,6 +237,12 @@ export function ItemDialog({
             <span>Conclusão: {new Date(item.completedAt).toLocaleDateString('pt-BR')}</span>
           )}
         </div>
+        {!isTask && column?.definitionOfDone && (
+          <section className="full item-pronto" aria-label="Definição de pronto">
+            <h3>Definição de pronto de {column.name}</h3>
+            <p>{column.definitionOfDone}</p>
+          </section>
+        )}
         {isTask ? (
           <>
             <label>
