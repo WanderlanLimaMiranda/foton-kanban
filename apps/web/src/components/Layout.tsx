@@ -125,7 +125,7 @@ export function Layout({
             {boardTab && (
               <Link
                 to={`/b/${boardTab}`}
-                aria-current={location.pathname.startsWith('/b/') ? 'page' : undefined}
+                aria-current={location.pathname === `/b/${boardTab}` ? 'page' : undefined}
               >
                 <Icon name="board" />
                 Quadro

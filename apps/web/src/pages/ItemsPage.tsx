@@ -156,6 +156,9 @@ export function ItemsPage() {
               <span aria-current="page">
                 <Icon name="list" small /> Lista
               </span>
+              <Link to={`/b/${boardId}/metricas`}>
+                <Icon name="chart" small /> Métricas
+              </Link>
             </nav>
           )}
           <FilterBar

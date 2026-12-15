@@ -194,6 +194,9 @@ export function BoardPage() {
               <Icon name="list" small /> Lista
             </Link>
           )}
+          <Link to={`/b/${boardId}/metricas`}>
+            <Icon name="chart" small /> Métricas
+          </Link>
         </nav>
         <FilterBar
           filters={filters}

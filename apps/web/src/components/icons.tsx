@@ -40,6 +40,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m20 20-3.5-3.5" />
     </>
   ),
+  chart: <path d="M4 4v16h16M9 16v-4M14 16V8M19 16v-6" />,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   chevron: <path d="m9 18 6-6-6-6" />,
   chevronDown: <path d="m6 9 6 6 6-6" />,

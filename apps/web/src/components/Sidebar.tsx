@@ -163,6 +163,11 @@ export function Sidebar({
   const navigate = useNavigate();
   const project = useProject(ctx.projectId);
   const boards = useBoards(menuProjectId);
+  const activeBoards = boards.data?.filter((b) => !b.archived) ?? [];
+  const lastBoard = menuProjectId ? lastBoardOf(menuProjectId) : undefined;
+  // Métricas são de um quadro: abre as do último visitado, ou do primeiro.
+  const metricsBoard =
+    ctx.boardId ?? (activeBoards.find((b) => b.id === lastBoard) ?? activeBoards[0])?.id;
   const org = me.organizations.find((o) => o.id === orgId);
   const isOrgAdmin = org?.role === 'admin';
   const isProjectAdmin = project.data ? hasProjectRole(project.data.myRole, 'admin') : false;
@@ -212,24 +217,31 @@ export function Sidebar({
               label="Visão geral"
               collapsed={collapsed}
             />
-            {boards.data
-              ?.filter((b) => !b.archived)
-              .map((b) => (
-                <Item
-                  key={b.id}
-                  to={`/b/${b.id}`}
-                  icon="board"
-                  label={b.name}
-                  count={b.itemCount}
-                  collapsed={collapsed}
-                />
-              ))}
+            {activeBoards.map((b) => (
+              <Item
+                key={b.id}
+                to={`/b/${b.id}`}
+                end
+                icon="board"
+                label={b.name}
+                count={b.itemCount}
+                collapsed={collapsed}
+              />
+            ))}
             <Item
               to={`/p/${menuProjectId}/itens`}
               icon="list"
               label="Itens"
               collapsed={collapsed}
             />
+            {metricsBoard && (
+              <Item
+                to={`/b/${metricsBoard}/metricas`}
+                icon="chart"
+                label="Métricas"
+                collapsed={collapsed}
+              />
+            )}
             <Item
               to={`/p/${menuProjectId}/equipe`}
               icon="users"
