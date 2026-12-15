@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useProject } from '../api/queries';
 import { useMe } from '../auth/AuthContext';
 import { lastBoardOf } from '../board/lastBoard';
 import { salvarTema, temaSalvo } from '../theme';
 import { CommandPalette } from './CommandPalette';
 import { Icon } from './icons';
 import type { NavContext } from './navContext';
-import { lastProjectOf, rememberProject } from './lastProject';
 import { localCollapsed, storeCollapsed } from './preferences';
 import { Sidebar } from './Sidebar';
 import { ThemeToggle } from './ThemeToggle';
+import { useMenuContext } from './useMenuContext';
 
 export interface Crumb {
   label: string;
@@ -37,27 +36,7 @@ export function Layout({
 }) {
   const me = useMe();
   const location = useLocation();
-  const project = useProject(context.projectId);
-  const pageOrgId = context.orgId ?? project.data?.organizationId;
-
-  useEffect(() => {
-    if (project.data) rememberProject(project.data.organizationId, project.data.id);
-  }, [project.data]);
-
-  // Nas telas da organização e em "Minha conta" o menu continua com as opções do último projeto.
-  const keepsProject =
-    !context.projectId &&
-    (Boolean(context.orgId) || location.pathname.startsWith('/configuracoes'));
-  const recent = useProject(keepsProject ? lastProjectOf(context.orgId) : undefined);
-  const recentProject =
-    keepsProject &&
-    recent.data &&
-    !recent.data.archived &&
-    (!context.orgId || recent.data.organizationId === context.orgId)
-      ? recent.data
-      : undefined;
-  const menuProjectId = context.projectId ?? recentProject?.id;
-  const orgId = pageOrgId ?? recentProject?.organizationId;
+  const { pageOrgId, orgId, projectId: menuProjectId } = useMenuContext(context);
   const [collapsed, setCollapsed] = useState(
     () => localCollapsed() ?? me.preferences.sidebarCollapsed ?? false,
   );

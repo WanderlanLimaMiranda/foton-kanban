@@ -1,15 +1,17 @@
 import { hasProjectRole } from '@foton/shared';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { useBoard, useProject } from '../api/queries';
+import { useBoard, useBoards, useProject } from '../api/queries';
 import { useMe } from '../auth/AuthContext';
+import { lastBoardOf, rememberBoard } from '../board/lastBoard';
 import { Icon } from '../components/icons';
 import { Layout, type Crumb } from '../components/Layout';
 import type { NavContext } from '../components/navContext';
+import { useMenuContext } from '../components/useMenuContext';
 
 /**
  * Área de Configurações: sempre traz "Minha conta"; organização, projeto e quadro aparecem
- * para quem administra o escopo em que está.
+ * para quem administra esses escopos e continuam à vista ao trocar de um para o outro.
  */
 export function SettingsShell({
   ctx,
@@ -27,9 +29,25 @@ export function SettingsShell({
 }) {
   const me = useMe();
   const board = useBoard(ctx.boardId);
-  const projectId = ctx.projectId ?? board.data?.projectId;
+  const context: NavContext = {
+    orgId: ctx.orgId,
+    projectId: ctx.projectId ?? board.data?.projectId,
+    boardId: ctx.boardId,
+  };
+  const { orgId, projectId } = useMenuContext(context);
   const project = useProject(projectId);
-  const orgId = ctx.orgId ?? project.data?.organizationId;
+  const boards = useBoards(projectId);
+
+  useEffect(() => {
+    if (board.data) rememberBoard(board.data.projectId, board.data.id);
+  }, [board.data]);
+
+  // Fora do quadro, vale o último aberto no projeto; sem nenhum aberto, o primeiro.
+  const active = boards.data?.filter((b) => !b.archived) ?? [];
+  const lastBoard = projectId ? lastBoardOf(projectId) : undefined;
+  const menuBoard = ctx.boardId
+    ? { id: ctx.boardId, name: board.data?.name }
+    : (active.find((b) => b.id === lastBoard) ?? active[0]);
   const isOrgAdmin = me.organizations.some((o) => o.id === orgId && o.role === 'admin');
   const isProjectAdmin = project.data ? hasProjectRole(project.data.myRole, 'admin') : false;
 
@@ -42,17 +60,14 @@ export function SettingsShell({
       show: Boolean(projectId) && isProjectAdmin,
     },
     {
-      to: `/b/${ctx.boardId}/configuracoes`,
-      label: board.data ? `Quadro ${board.data.name}` : 'Quadro',
-      show: Boolean(ctx.boardId) && isProjectAdmin,
+      to: `/b/${menuBoard?.id}/configuracoes`,
+      label: menuBoard?.name ? `Quadro ${menuBoard.name}` : 'Quadro',
+      show: Boolean(menuBoard) && isProjectAdmin,
     },
   ].filter((s) => s.show);
 
   return (
-    <Layout
-      context={{ orgId, projectId, boardId: ctx.boardId }}
-      crumbs={[...crumbs, { label: 'Configurações' }]}
-    >
+    <Layout context={context} crumbs={[...crumbs, { label: 'Configurações' }]}>
       <section className="page config">
         <header className="config-topo">
           <h1>

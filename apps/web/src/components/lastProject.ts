@@ -1,28 +1,29 @@
 const KEY = 'kb:last-project';
 
 interface Saved {
-  /** Último projeto aberto em qualquer organização. */
-  last?: string;
+  /** Última organização visitada. */
+  lastOrg?: string;
+  /** Último projeto aberto em cada organização. */
   byOrg: Record<string, string>;
 }
 
 function read(): Saved {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
-    return { last: saved.last, byOrg: saved.byOrg ?? {} };
+    return { lastOrg: saved.lastOrg, byOrg: saved.byOrg ?? {} };
   } catch {
     return { byOrg: {} };
   }
 }
 
-/** Lembra o último projeto aberto, para o menu continuar com as opções dele fora do projeto. */
-export function rememberProject(orgId: string, projectId: string) {
-  const byOrg = { ...read().byOrg, [orgId]: projectId };
-  localStorage.setItem(KEY, JSON.stringify({ last: projectId, byOrg }));
+/** Lembra onde a pessoa esteve, para os menus continuarem com as opções de lá em outras telas. */
+export function rememberPlace(orgId: string, projectId?: string) {
+  const { byOrg } = read();
+  localStorage.setItem(
+    KEY,
+    JSON.stringify({ lastOrg: orgId, byOrg: projectId ? { ...byOrg, [orgId]: projectId } : byOrg }),
+  );
 }
 
-/** Último projeto da organização; sem organização, o último aberto. */
-export const lastProjectOf = (orgId?: string): string | undefined => {
-  const saved = read();
-  return orgId ? saved.byOrg[orgId] : saved.last;
-};
+export const lastOrg = (): string | undefined => read().lastOrg;
+export const lastProjectOf = (orgId: string): string | undefined => read().byOrg[orgId];
