@@ -7,6 +7,7 @@ import { salvarTema, temaSalvo } from '../theme';
 import { CommandPalette } from './CommandPalette';
 import { Icon } from './icons';
 import type { NavContext } from './navContext';
+import { lastProjectOf, rememberProject } from './lastProject';
 import { localCollapsed, storeCollapsed } from './preferences';
 import { Sidebar } from './Sidebar';
 import { ThemeToggle } from './ThemeToggle';
@@ -37,7 +38,26 @@ export function Layout({
   const me = useMe();
   const location = useLocation();
   const project = useProject(context.projectId);
-  const orgId = context.orgId ?? project.data?.organizationId;
+  const pageOrgId = context.orgId ?? project.data?.organizationId;
+
+  useEffect(() => {
+    if (project.data) rememberProject(project.data.organizationId, project.data.id);
+  }, [project.data]);
+
+  // Nas telas da organização e em "Minha conta" o menu continua com as opções do último projeto.
+  const keepsProject =
+    !context.projectId &&
+    (Boolean(context.orgId) || location.pathname.startsWith('/configuracoes'));
+  const recent = useProject(keepsProject ? lastProjectOf(context.orgId) : undefined);
+  const recentProject =
+    keepsProject &&
+    recent.data &&
+    !recent.data.archived &&
+    (!context.orgId || recent.data.organizationId === context.orgId)
+      ? recent.data
+      : undefined;
+  const menuProjectId = context.projectId ?? recentProject?.id;
+  const orgId = pageOrgId ?? recentProject?.organizationId;
   const [collapsed, setCollapsed] = useState(
     () => localCollapsed() ?? me.preferences.sidebarCollapsed ?? false,
   );
@@ -73,16 +93,16 @@ export function Layout({
     });
   }, []);
 
-  const boardTab = context.projectId
-    ? (context.boardId ?? lastBoardOf(context.projectId))
-    : undefined;
+  const boardTab = menuProjectId ? (context.boardId ?? lastBoardOf(menuProjectId)) : undefined;
 
   return (
     <div
       className={`app${full ? ' app-full' : ''}${collapsed ? ' menu-recolhido' : ''}${drawer ? ' gaveta-aberta' : ''}`}
     >
       <Sidebar
-        ctx={{ ...context, orgId }}
+        ctx={{ ...context, orgId: pageOrgId }}
+        menuProjectId={menuProjectId}
+        menuOrgId={orgId}
         collapsed={collapsed && !drawer}
         onToggleCollapsed={drawer ? () => setDrawer(false) : toggleCollapsed}
         onNavigate={() => setDrawer(false)}
@@ -121,7 +141,7 @@ export function Layout({
           </div>
         </header>
         <main className="main">{children}</main>
-        {context.projectId && (
+        {menuProjectId && (
           <nav className="abas-celular" aria-label="Atalhos">
             {boardTab && (
               <Link
@@ -133,7 +153,7 @@ export function Layout({
               </Link>
             )}
             <Link
-              to={`/p/${context.projectId}/itens`}
+              to={`/p/${menuProjectId}/itens`}
               aria-current={location.pathname.endsWith('/itens') ? 'page' : undefined}
             >
               <Icon name="list" />
@@ -150,7 +170,13 @@ export function Layout({
           </nav>
         )}
       </div>
-      {palette && <CommandPalette ctx={context} orgId={orgId} onClose={() => setPalette(false)} />}
+      {palette && (
+        <CommandPalette
+          ctx={{ ...context, projectId: menuProjectId }}
+          orgId={orgId}
+          onClose={() => setPalette(false)}
+        />
+      )}
     </div>
   );
 }
