@@ -98,8 +98,13 @@ O IP do cliente só é lido de `X-Forwarded-For` quando há proxies confiáveis 
   ou restaurar. A coluna de destino é travada durante a contagem. Reduzir o limite não tira os itens que
   já estão nela; a coluna só fica destacada. `wip_exceeded` existe apenas em históricos antigos.
 - **Tempos**: cada troca de coluna fecha e abre uma `column_transitions`. `started_at` e `completed_at`
-  são gravados na primeira entrada em coluna em andamento e concluída. Servem às métricas das próximas
-  fases.
+  são gravados na primeira entrada em coluna em andamento e concluída. Servem às métricas.
+- **Métricas**: `GET /boards/:id/metrics` lê as passagens e `computeBoardMetrics`
+  (`packages/shared/src/metrics.ts`) calcula tudo na hora, sem tabela própria. Os dias seguem o fuso
+  de São Paulo. Os tempos contam da primeira entrada em cada ponto; item que voltou da conclusão não
+  conta como concluído. Só valem passagens pelo próprio quadro, e o período nunca começa antes da
+  criação dele. Sem ponto de compromisso ou de entrega, vale o estado das colunas. A tela fica em
+  `/b/:id/metricas`, com período e filtros na URL.
 - **Exclusão** é lógica (`deleted_at`) e pode ser desfeita (`POST /items/:id/restore`).
 - **Upstream e downstream**: cada quadro tem ponto de compromisso e ponto de entrega
   (`boards.commitment_column_id` e `delivery_column_id`, com FK composta que garante coluna do

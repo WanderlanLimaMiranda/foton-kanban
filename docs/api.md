@@ -73,6 +73,7 @@ respondem `{ "data": [...], "nextCursor": "…" | null }`.
 | GET    | `/boards/:id`            | viewer; quadro com colunas, raias e itens         |
 | PATCH  | `/boards/:id`            | admin `{name?, archived?, commitmentColumnId?, deliveryColumnId?, settings?}`; os pontos aceitam `null`; compromisso antes da entrega (422 `invalid_flow_points`) |
 | DELETE | `/boards/:id`            | admin (arquiva)                                   |
+| GET    | `/boards/:id/metrics`    | viewer; métricas de fluxo; `?days=` (padrão 30, até 366) ou `?from=&to=`, mais `type`, `laneId` e `assignee` (id ou `none`) |
 
 `GET /boards/:id` devolve também `commitmentColumnId`, `deliveryColumnId` e `settings`
 (`{card: {fields, rules, tagColors}}`, completado com o padrão). Regras: até 30, cada uma com 1 a 10
