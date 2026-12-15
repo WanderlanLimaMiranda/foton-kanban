@@ -81,12 +81,21 @@ export type AddProjectMemberInput = z.infer<typeof addProjectMemberSchema>;
 export const updateProjectMemberSchema = z.object({ role: z.enum(PROJECT_ROLES) });
 
 export const createBoardSchema = z.object({ name: trimmed(120) });
+/** Texto de política; vazio e nulo significam sem política. */
+const policyText = z
+  .string()
+  .trim()
+  .max(2000)
+  .nullable()
+  .transform((v) => v || null);
+
 export const updateBoardSchema = z
   .object({
     name: trimmed(120),
     archived: z.boolean(),
     commitmentColumnId: id.nullable(),
     deliveryColumnId: id.nullable(),
+    policy: policyText,
     settings: boardSettingsSchema,
   })
   .partial();
@@ -94,8 +103,8 @@ export type UpdateBoardInput = z.infer<typeof updateBoardSchema>;
 
 const wipFields = {
   wipLimit: z.number().int().min(1).max(999).nullable(),
-  wipPolicy: z.string().trim().max(2000).nullable(),
-  definitionOfDone: z.string().trim().max(2000).nullable(),
+  wipPolicy: policyText,
+  definitionOfDone: policyText,
 };
 
 export const createColumnSchema = z.object({
@@ -125,7 +134,12 @@ export const createSwimlaneSchema = z.object({
   kind: z.enum(SWIMLANE_KINDS).default('standard'),
 });
 export const updateSwimlaneSchema = z
-  .object({ name: trimmed(80), kind: z.enum(SWIMLANE_KINDS), isDefault: z.literal(true) })
+  .object({
+    name: trimmed(80),
+    kind: z.enum(SWIMLANE_KINDS),
+    isDefault: z.literal(true),
+    policy: policyText,
+  })
   .partial();
 export type UpdateSwimlaneInput = z.infer<typeof updateSwimlaneSchema>;
 

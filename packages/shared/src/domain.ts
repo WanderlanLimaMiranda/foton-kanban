@@ -172,6 +172,8 @@ export interface Swimlane {
   position: number;
   kind: SwimlaneKind;
   isDefault: boolean;
+  /** Regra da raia, em texto: o que pode entrar e como tratar. */
+  policy: string | null;
 }
 
 export interface WorkItem {
@@ -262,6 +264,8 @@ export interface Board extends BoardSummary {
   commitmentColumnId: string | null;
   /** Coluna em que o trabalho conta como entregue. */
   deliveryColumnId: string | null;
+  /** Regras gerais do quadro, em texto. */
+  policy: string | null;
   settings: BoardSettings;
   columns: BoardColumn[];
   swimlanes: Swimlane[];

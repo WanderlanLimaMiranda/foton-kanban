@@ -13,6 +13,7 @@ export function LanesTab({ board }: { board: Board }) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<SwimlaneKind>('standard');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; policy: string } | null>(null);
   const counts = new Map<string, number>();
   for (const i of board.items) counts.set(i.swimlaneId, (counts.get(i.swimlaneId) ?? 0) + 1);
   const ids = board.swimlanes.map((s) => s.id);
@@ -23,6 +24,7 @@ export function LanesTab({ board }: { board: Board }) {
       api(`/swimlanes/${v.id}`, { method: 'PATCH', body: v.body }),
     onSuccess: async () => {
       setRenaming(null);
+      setEditing(null);
       await refresh();
     },
     onError,
@@ -120,23 +122,33 @@ export function LanesTab({ board }: { board: Board }) {
               </button>
               <button
                 type="button"
-                className="button ghost"
+                className="button ghost small"
                 onClick={() => setRenaming({ id: s.id, name: s.name })}
               >
                 Renomear
+              </button>
+              <button
+                type="button"
+                className="button ghost small"
+                aria-expanded={editing?.id === s.id}
+                onClick={() =>
+                  setEditing(editing?.id === s.id ? null : { id: s.id, policy: s.policy ?? '' })
+                }
+              >
+                Política
               </button>
               {!s.isDefault && (
                 <>
                   <button
                     type="button"
-                    className="button ghost"
+                    className="button ghost small"
                     onClick={() => update.mutate({ id: s.id, body: { isDefault: true } })}
                   >
                     Tornar padrão
                   </button>
                   <button
                     type="button"
-                    className="button ghost danger"
+                    className="button ghost danger small"
                     onClick={() => {
                       const n = counts.get(s.id) ?? 0;
                       const extra = n
@@ -150,6 +162,37 @@ export function LanesTab({ board }: { board: Board }) {
                 </>
               )}
             </div>
+            {editing?.id === s.id && (
+              <form
+                className="editor form-politica"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  update.mutate({ id: s.id, body: { policy: editing.policy } });
+                }}
+              >
+                <textarea
+                  autoFocus
+                  rows={3}
+                  aria-label={`Política da raia ${s.name}`}
+                  value={editing.policy}
+                  maxLength={2000}
+                  placeholder="Ex.: só incidente em produção; no máximo um por vez."
+                  onChange={(e) => setEditing({ id: s.id, policy: e.target.value })}
+                />
+                <div className="editor-acoes">
+                  <button className="button primary" disabled={update.isPending}>
+                    Salvar política
+                  </button>
+                  <button
+                    type="button"
+                    className="button ghost small"
+                    onClick={() => setEditing(null)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            )}
           </li>
         ))}
       </ol>

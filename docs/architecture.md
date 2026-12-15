@@ -108,6 +108,8 @@ O IP do cliente só é lido de `X-Forwarded-For` quando há proxies confiáveis 
 - **Políticas da coluna**: definição de pronto e política de WIP são texto puro da coluna. Aparecem no
   ícone de informação do título; a definição de pronto aparece também no detalhe do item e em um
   aviso ao mover o cartão para a coluna, sem impedir o movimento.
+- **Políticas do quadro e das raias**: texto em `boards.policy` e `swimlanes.policy`. O botão Políticas do
+  quadro reúne regras gerais, colunas, limites e raias; todos leem, só admin edita.
 - **Exclusão** é lógica (`deleted_at`) e pode ser desfeita (`POST /items/:id/restore`).
 - **Upstream e downstream**: cada quadro tem ponto de compromisso e ponto de entrega
   (`boards.commitment_column_id` e `delivery_column_id`, com FK composta que garante coluna do

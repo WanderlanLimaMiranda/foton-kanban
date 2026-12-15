@@ -74,11 +74,12 @@ export async function loadBoard(
       project_key: string;
       commitment_column_id: string | null;
       delivery_column_id: string | null;
+      policy: string | null;
       settings: unknown;
     }
   >(
     `SELECT b.id, b.project_id, b.name, b.archived, b.commitment_column_id, b.delivery_column_id,
-            b.settings, p.key AS project_key
+            b.policy, b.settings, p.key AS project_key
        FROM boards b JOIN projects p ON p.id = b.project_id WHERE b.id = $1`,
     [boardId],
   );
@@ -101,6 +102,7 @@ export async function loadBoard(
     myRole,
     commitmentColumnId: board.commitment_column_id,
     deliveryColumnId: board.delivery_column_id,
+    policy: board.policy,
     settings: readBoardSettings(board.settings),
     columns: columns.rows.map(toColumn),
     swimlanes: lanes.rows.map(toSwimlane),

@@ -30,6 +30,7 @@ import { DiscardDialog } from './detail/DiscardDialog';
 import { TransferDialog } from './detail/TransferDialog';
 import { ItemDialog } from './ItemDialog';
 import { rememberBoard } from './lastBoard';
+import { PoliciesDialog } from './PoliciesDialog';
 import { useBoardActions } from './useBoardActions';
 
 function BoardSkeleton() {
@@ -84,6 +85,7 @@ export function BoardPage() {
     );
   const [transferring, setTransferring] = useState<WorkItem | null>(null);
   const [discarding, setDiscarding] = useState<WorkItem | null>(null);
+  const [showPolicies, setShowPolicies] = useState(false);
   const [filters, setFilters] = useUrlFilters();
   const filtering = activeFilterCount(filters) > 0;
   const visible = useMemo(() => {
@@ -198,6 +200,15 @@ export function BoardPage() {
             <Icon name="chart" small /> Métricas
           </Link>
         </nav>
+        {board.data && (
+          <button
+            type="button"
+            className="button ghost botao-politicas"
+            onClick={() => setShowPolicies(true)}
+          >
+            <Icon name="info" small /> Políticas
+          </button>
+        )}
         <FilterBar
           filters={filters}
           onChange={setFilters}
@@ -225,6 +236,9 @@ export function BoardPage() {
             </CardMenuContext.Provider>
           </CardTasksContext.Provider>
         </CardStyleContext.Provider>
+      )}
+      {showPolicies && board.data && (
+        <PoliciesDialog board={board.data} onClose={() => setShowPolicies(false)} />
       )}
       {openItem && board.data && (
         <ItemDialog

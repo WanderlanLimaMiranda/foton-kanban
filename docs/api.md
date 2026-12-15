@@ -71,11 +71,11 @@ respondem `{ "data": [...], "nextCursor": "…" | null }`.
 | GET    | `/projects/:id/boards`   | viewer; cada quadro traz `itemCount` (sem excluídos e descartados) |
 | POST   | `/projects/:id/boards`   | admin `{name}`; cria as 8 colunas padrão e a raia "Padrão" |
 | GET    | `/boards/:id`            | viewer; quadro com colunas, raias e itens         |
-| PATCH  | `/boards/:id`            | admin `{name?, archived?, commitmentColumnId?, deliveryColumnId?, settings?}`; os pontos aceitam `null`; compromisso antes da entrega (422 `invalid_flow_points`) |
+| PATCH  | `/boards/:id`            | admin `{name?, archived?, commitmentColumnId?, deliveryColumnId?, policy?, settings?}`; os pontos aceitam `null`; compromisso antes da entrega (422 `invalid_flow_points`) |
 | DELETE | `/boards/:id`            | admin (arquiva)                                   |
 | GET    | `/boards/:id/metrics`    | viewer; métricas de fluxo; `?days=` (padrão 30, até 366) ou `?from=&to=`, mais `type`, `laneId` e `assignee` (id ou `none`) |
 
-`GET /boards/:id` devolve também `commitmentColumnId`, `deliveryColumnId` e `settings`
+`GET /boards/:id` devolve também `commitmentColumnId`, `deliveryColumnId`, `policy` (regras gerais) e `settings`
 (`{card: {fields, rules, tagColors}}`, completado com o padrão). Regras: até 30, cada uma com 1 a 10
 condições (E lógico) e uma cor da paleta fechada (`red`, `orange`, `amber`, `green`, `teal`,
 `blue`, `violet`, `gray`).
@@ -92,7 +92,7 @@ Todas exigem admin do projeto e vão para a auditoria.
 | DELETE | `/columns/:id?moveTo=`           | com itens exige `moveTo` (422 `column_not_empty` com `details.count`); recusa a última coluna (`last_column`) e pontos de fluxo (`flow_point_column`) |
 | POST   | `/boards/:id/swimlanes`          | `{name, kind?}`; urgência (`expedite`) entra no topo |
 | PUT    | `/boards/:id/swimlanes/order`    | `{ids}` |
-| PATCH  | `/swimlanes/:id`                 | `{name?, kind?, isDefault?: true}` |
+| PATCH  | `/swimlanes/:id`                 | `{name?, kind?, isDefault?: true, policy?}`; `policy` nula ou vazia remove o texto |
 | DELETE | `/swimlanes/:id?moveTo=`         | itens vão para `moveTo` ou para a raia padrão; a padrão não pode ser excluída (`default_swimlane`) |
 
 ## Itens
