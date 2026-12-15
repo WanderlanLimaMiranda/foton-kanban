@@ -432,7 +432,7 @@ export function ItemDialog({
                 }
               }}
             >
-              Excluir
+              Apagar
             </button>
           )}
           <span className="spacer" />

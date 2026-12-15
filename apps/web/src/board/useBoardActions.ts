@@ -138,7 +138,7 @@ export function useBoardActions(boardId: string) {
       );
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: ['item'] });
-      toast(`${item.key} excluído.`, 'info', {
+      toast(`${item.key} apagado.`, 'info', {
         label: 'Desfazer',
         onClick: async () => {
           try {

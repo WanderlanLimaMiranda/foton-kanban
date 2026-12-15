@@ -3,6 +3,7 @@ import {
   evenPositions,
   hasEstimate,
   hasHours,
+  linkedItemMessage,
   type CreateTaskInput,
   positionBetween,
   type CreateItemInput,
@@ -37,6 +38,13 @@ const ITEM_SELECT = `
          ) AS column_entered_at,
          (SELECT count(*) FROM comments c WHERE c.item_id = wi.id) AS comment_count,
          (SELECT count(*) FROM attachments a WHERE a.item_id = wi.id) AS attachment_count,
+         -- Vínculos só existem dentro do projeto: a chave usa o mesmo prefixo.
+         ARRAY(SELECT p.key || '-' || o.number FROM work_items o
+                WHERE o.deleted_at IS NULL AND o.id IN (
+                  SELECT l.target_id FROM work_item_links l WHERE l.source_id = wi.id
+                  UNION
+                  SELECT l.source_id FROM work_item_links l WHERE l.target_id = wi.id)
+                ORDER BY o.number) AS linked_keys,
          t.task_total, t.task_done, t.task_remaining_work, t.task_completed_work,
          t.task_original_estimate,
          wi.discarded_at, wi.discard_reason,
@@ -700,23 +708,23 @@ export async function moveItem(
   return getItem(client, itemId);
 }
 
-/** Exclusão lógica: o item sai do quadro, mas histórico e transições ficam preservados. */
+/**
+ * Exclusão lógica: o item sai do quadro, mas histórico e transições ficam preservados. Item ligado
+ * a outro (inclusive tarefa e pai) não pode ser apagado: precisa ser desvinculado antes.
+ */
 export async function deleteItem(client: Client, actorId: string, itemId: string): Promise<void> {
   const item = await lockItem(client, itemId);
   if (item.deleted_at) throw notFound();
+  const { key, linkedKeys } = await getItem(client, itemId);
+  if (linkedKeys.length > 0) {
+    throw unprocessable('item_linked', linkedItemMessage(key, linkedKeys), { linkedKeys });
+  }
   await client.query(
     'UPDATE work_items SET deleted_at = now(), version = version + 1 WHERE id = $1',
     [itemId],
   );
   await closeTransition(client, itemId);
   await logActivity(client, itemId, actorId, 'deleted', null, true);
-  // As tarefas saem junto com o pai e voltam com ele (mesmo instante de exclusão).
-  await client.query(
-    `UPDATE work_items SET deleted_at = now(), version = version + 1
-      WHERE type = 'task' AND deleted_at IS NULL
-        AND id IN (SELECT target_id FROM work_item_links WHERE source_id = $1 AND type = 'parent')`,
-    [itemId],
-  );
 }
 
 export async function restoreItem(
@@ -726,7 +734,8 @@ export async function restoreItem(
 ): Promise<WorkItem> {
   const item = await lockItem(client, itemId);
   if (!item.deleted_at) return getItem(client, itemId);
-  if (item.type === 'task') {
+  // Tarefa e item descartado não ocupam coluna: voltam sem contar no WIP nem abrir passagem.
+  if (item.type === 'task' || item.discarded_at) {
     await client.query(
       'UPDATE work_items SET deleted_at = NULL, version = version + 1 WHERE id = $1',
       [itemId],
@@ -736,6 +745,7 @@ export async function restoreItem(
   }
   const column = await lockColumn(client, item.board_id, item.column_id);
   const wip = await checkWip(client, column, itemId);
+  // Tarefas apagadas junto com o pai, antes de a exclusão exigir item sem vínculos, voltam com ele.
   // Antes do pai: compara no banco o instante exato da exclusão (o JS perde os microssegundos).
   await client.query(
     `UPDATE work_items SET deleted_at = NULL, version = version + 1

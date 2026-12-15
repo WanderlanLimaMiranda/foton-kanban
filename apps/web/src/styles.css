@@ -150,7 +150,8 @@ a {
     background-color 0.15s,
     border-color 0.15s;
 }
-.button:disabled {
+.button:disabled,
+.button[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -2684,6 +2685,9 @@ form.inline {
 }
 .tabela tr.descartado td {
   color: var(--texto-3);
+}
+.tabela td.acoes {
+  text-align: right;
 }
 .tabela td .badge {
   margin-left: 6px;

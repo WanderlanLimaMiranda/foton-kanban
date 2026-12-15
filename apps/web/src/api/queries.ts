@@ -87,6 +87,8 @@ export const useProjectItems = (projectId: string, query: string) =>
         `/projects/${projectId}/items?${query}${pageParam ? `&cursor=${pageParam}` : ''}`,
       ),
     getNextPageParam: (last) => last.nextCursor,
+    // Vínculos mudam no detalhe do item: ao voltar, a lista precisa saber o que pode ser apagado.
+    refetchOnMount: 'always',
   });
 
 export const useItemSearch = (projectId: string | undefined, q: string) =>
