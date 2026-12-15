@@ -44,6 +44,10 @@ export function buildCells(board: Board): Record<string, string[]> {
 export const columnCount = (board: Board, columnId: string) =>
   board.items.filter((i) => i.columnId === columnId).length;
 
+/** Coluna no limite de WIP não aceita entrada (o servidor também recusa). */
+export const isColumnFull = (board: Board, column: BoardColumn) =>
+  column.wipLimit !== null && columnCount(board, column.id) >= column.wipLimit;
+
 export type WipStatus = 'ok' | 'at' | 'over';
 export function wipStatus(board: Board, column: BoardColumn): WipStatus {
   if (column.wipLimit === null) return 'ok';

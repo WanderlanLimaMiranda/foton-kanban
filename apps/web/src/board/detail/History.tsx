@@ -92,7 +92,7 @@ export function describe(e: ActivityEntry, type?: WorkItemType): string {
       return `passou do limite de WIP em ${w.columnName ?? '—'} (${w.count}/${w.limit})`;
     }
     case 'deleted':
-      return 'excluiu o item';
+      return 'apagou o item';
     case 'restored':
       return 'restaurou o item';
     case 'link_added':

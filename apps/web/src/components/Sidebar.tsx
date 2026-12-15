@@ -143,11 +143,17 @@ export function settingsHref(ctx: NavContext, isProjectAdmin: boolean, isOrgAdmi
 
 export function Sidebar({
   ctx,
+  menuProjectId,
+  menuOrgId: orgId,
   collapsed,
   onToggleCollapsed,
   onNavigate,
 }: {
+  /** Onde a pessoa está: decide para onde "Configurações" leva. */
   ctx: NavContext;
+  /** Projeto e organização do menu: os da tela ou, fora de um projeto, os últimos abertos. */
+  menuProjectId: string | undefined;
+  menuOrgId: string | undefined;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   onNavigate?: () => void;
@@ -156,8 +162,12 @@ export function Sidebar({
   const { logout } = useAuth();
   const navigate = useNavigate();
   const project = useProject(ctx.projectId);
-  const orgId = ctx.orgId ?? project.data?.organizationId;
-  const boards = useBoards(ctx.projectId);
+  const boards = useBoards(menuProjectId);
+  const activeBoards = boards.data?.filter((b) => !b.archived) ?? [];
+  const lastBoard = menuProjectId ? lastBoardOf(menuProjectId) : undefined;
+  // Métricas são de um quadro: abre as do último visitado, ou do primeiro.
+  const metricsBoard =
+    ctx.boardId ?? (activeBoards.find((b) => b.id === lastBoard) ?? activeBoards[0])?.id;
   const org = me.organizations.find((o) => o.id === orgId);
   const isOrgAdmin = org?.role === 'admin';
   const isProjectAdmin = project.data ? hasProjectRole(project.data.myRole, 'admin') : false;
@@ -194,39 +204,46 @@ export function Sidebar({
         </button>
       </div>
 
-      <ContextSwitcher orgId={orgId} projectId={ctx.projectId} collapsed={collapsed} />
+      <ContextSwitcher orgId={orgId} projectId={menuProjectId} collapsed={collapsed} />
 
       <nav className="nav-grupos">
-        {ctx.projectId && (
+        {menuProjectId && (
           <div className="grupo">
             {!collapsed && <h3>Projeto</h3>}
             <Item
-              to={`/p/${ctx.projectId}`}
+              to={`/p/${menuProjectId}`}
               end
               icon="home"
               label="Visão geral"
               collapsed={collapsed}
             />
-            {boards.data
-              ?.filter((b) => !b.archived)
-              .map((b) => (
-                <Item
-                  key={b.id}
-                  to={`/b/${b.id}`}
-                  icon="board"
-                  label={b.name}
-                  count={b.itemCount}
-                  collapsed={collapsed}
-                />
-              ))}
+            {activeBoards.map((b) => (
+              <Item
+                key={b.id}
+                to={`/b/${b.id}`}
+                end
+                icon="board"
+                label={b.name}
+                count={b.itemCount}
+                collapsed={collapsed}
+              />
+            ))}
             <Item
-              to={`/p/${ctx.projectId}/itens`}
+              to={`/p/${menuProjectId}/itens`}
               icon="list"
               label="Itens"
               collapsed={collapsed}
             />
+            {metricsBoard && (
+              <Item
+                to={`/b/${metricsBoard}/metricas`}
+                icon="chart"
+                label="Métricas"
+                collapsed={collapsed}
+              />
+            )}
             <Item
-              to={`/p/${ctx.projectId}/equipe`}
+              to={`/p/${menuProjectId}/equipe`}
               icon="users"
               label="Equipe"
               collapsed={collapsed}
@@ -255,7 +272,7 @@ export function Sidebar({
 
       <div className="pe">
         <Item
-          to={settingsHref({ ...ctx, orgId }, isProjectAdmin, isOrgAdmin)}
+          to={settingsHref(ctx, isProjectAdmin, isOrgAdmin)}
           icon="settings"
           label="Configurações"
           collapsed={collapsed}

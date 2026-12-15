@@ -73,6 +73,7 @@ respondem `{ "data": [...], "nextCursor": "…" | null }`.
 | GET    | `/boards/:id`            | viewer; quadro com colunas, raias e itens         |
 | PATCH  | `/boards/:id`            | admin `{name?, archived?, commitmentColumnId?, deliveryColumnId?, settings?}`; os pontos aceitam `null`; compromisso antes da entrega (422 `invalid_flow_points`) |
 | DELETE | `/boards/:id`            | admin (arquiva)                                   |
+| GET    | `/boards/:id/metrics`    | viewer; métricas de fluxo; `?days=` (padrão 30, até 366) ou `?from=&to=`, mais `type`, `laneId` e `assignee` (id ou `none`) |
 
 `GET /boards/:id` devolve também `commitmentColumnId`, `deliveryColumnId` e `settings`
 (`{card: {fields, rules, tagColors}}`, completado com o padrão). Regras: até 30, cada uma com 1 a 10
@@ -85,9 +86,9 @@ Todas exigem admin do projeto e vão para a auditoria.
 
 | Método | Rota                             | Corpo / observação |
 | ------ | -------------------------------- | ------------------ |
-| POST   | `/boards/:id/columns`            | `{name, state?, isSplit?, index?, wipLimit?, wipHard?, wipPolicy?, definitionOfDone?}`; sem `index`, entra antes da última |
+| POST   | `/boards/:id/columns`            | `{name, state?, isSplit?, index?, wipLimit?, wipPolicy?, definitionOfDone?}`; sem `index`, entra antes da última |
 | PUT    | `/boards/:id/columns/order`      | `{ids}` com todas as colunas vivas; 422 `invalid_order` ou `invalid_flow_points` |
-| PATCH  | `/columns/:id`                   | campos acima; tirar o limite desliga o bloqueio rígido; ligar/desligar a divisão devolve os itens para "Fazendo" |
+| PATCH  | `/columns/:id`                   | campos acima; ligar/desligar a divisão devolve os itens para "Fazendo" |
 | DELETE | `/columns/:id?moveTo=`           | com itens exige `moveTo` (422 `column_not_empty` com `details.count`); recusa a última coluna (`last_column`) e pontos de fluxo (`flow_point_column`) |
 | POST   | `/boards/:id/swimlanes`          | `{name, kind?}`; urgência (`expedite`) entra no topo |
 | PUT    | `/boards/:id/swimlanes/order`    | `{ids}` |
@@ -102,7 +103,7 @@ Todas exigem admin do projeto e vão para a auditoria.
 | GET    | `/items/:id`            | viewer       |                                                             |
 | PATCH  | `/items/:id`            | member       | `{version, …campos}`; na tarefa também `taskState` e `activity` |
 | PATCH  | `/items/:id/move`       | member       | `{version, columnId, swimlaneId, isColumnDone?, index}`; `index` é a posição na célula de destino |
-| DELETE | `/items/:id`            | member       | exclusão lógica                                             |
+| DELETE | `/items/:id`            | member       | exclusão lógica; só de item sem vínculos (422 `item_linked`, com `linkedKeys`) |
 | POST   | `/items/:id/restore`    | member       | desfaz a exclusão                                           |
 | POST   | `/items/:id/discard`    | member       | `{version, reason}`; só no upstream (422 `not_upstream`)     |
 | POST   | `/items/:id/undiscard`  | member       | `{version}`; volta à primeira coluna e raia padrão, no fim    |
@@ -135,7 +136,8 @@ Todas as alterações de item devolvem o item com a nova `version`.
 - O pai traz a soma das tarefas: `taskTotal`, `taskDone`, `taskOriginalEstimate`,
   `taskRemainingWork` e `taskCompletedWork`. Cada item traz `parentId`.
 - O quadro (`GET /boards/:id`) devolve os cartões em `items` e as tarefas em `tasks`.
-- Excluir ou transferir o pai leva as tarefas junto; restaurar o pai as traz de volta.
+- Transferir o pai leva as tarefas junto. O vínculo entre pai e tarefa também impede apagar: é preciso
+  desvincular antes. Cada item traz em `linkedKeys` as chaves dos itens ligados a ele.
 - Erros: `estimate_not_allowed` (estimativa em história ou tarefa), `hours_not_allowed` (horas fora
   de tarefa e bug), `invalid_task_parent` (pai que não é história nem bug), `task_cannot_be_parent`,
   `task_type_change` (tarefa não muda de tipo, nem outro tipo vira tarefa) e `task_fields` (estado ou

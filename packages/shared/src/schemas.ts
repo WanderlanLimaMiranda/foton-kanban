@@ -94,7 +94,6 @@ export type UpdateBoardInput = z.infer<typeof updateBoardSchema>;
 
 const wipFields = {
   wipLimit: z.number().int().min(1).max(999).nullable(),
-  wipHard: z.boolean(),
   wipPolicy: z.string().trim().max(2000).nullable(),
   definitionOfDone: z.string().trim().max(2000).nullable(),
 };
@@ -106,7 +105,6 @@ export const createColumnSchema = z.object({
   /** Posição de inserção (índice); sem ela, a coluna entra antes da última. */
   index: z.number().int().min(0).optional(),
   wipLimit: wipFields.wipLimit.optional(),
-  wipHard: wipFields.wipHard.optional(),
   wipPolicy: wipFields.wipPolicy.optional(),
   definitionOfDone: wipFields.definitionOfDone.optional(),
 });

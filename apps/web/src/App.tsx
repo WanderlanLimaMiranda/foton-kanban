@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext';
 import { BoardPage } from './board/BoardPage';
+import { MetricsPage } from './metrics/MetricsPage';
 import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
 import { ItemsPage } from './pages/ItemsPage';
@@ -46,6 +47,7 @@ export function App() {
       <Route path="/p/:projectId/itens" element={<ItemsPage />} />
       <Route path="/p/:projectId/equipe" element={<ProjectPage secao="equipe" />} />
       <Route path="/b/:boardId" element={<BoardPage />} />
+      <Route path="/b/:boardId/metricas" element={<MetricsPage />} />
       <Route path="/configuracoes/conta" element={<AccountSettings />} />
       <Route path="/o/:orgId/configuracoes" element={<OrgSettings />} />
       <Route path="/p/:projectId/configuracoes" element={<ProjectSettings />} />

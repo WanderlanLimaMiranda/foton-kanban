@@ -61,7 +61,7 @@ export function Links({ itemId, boardId, projectId, canEdit }: Props) {
                   method: 'POST',
                   body: { relation, targetId: target.id },
                 }),
-              { allItems: true },
+              { allItems: true, board: true },
             );
             if (ok) setAdding(false);
           }}
@@ -82,6 +82,7 @@ export function Links({ itemId, boardId, projectId, canEdit }: Props) {
                     onClick={() =>
                       void run(() => api(`/links/${l.id}`, { method: 'DELETE' }), {
                         allItems: true,
+                        board: true,
                       })
                     }
                   >

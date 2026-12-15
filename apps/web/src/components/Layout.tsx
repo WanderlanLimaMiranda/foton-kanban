@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useProject } from '../api/queries';
 import { useMe } from '../auth/AuthContext';
 import { lastBoardOf } from '../board/lastBoard';
 import { salvarTema, temaSalvo } from '../theme';
@@ -10,6 +9,7 @@ import type { NavContext } from './navContext';
 import { localCollapsed, storeCollapsed } from './preferences';
 import { Sidebar } from './Sidebar';
 import { ThemeToggle } from './ThemeToggle';
+import { useMenuContext } from './useMenuContext';
 
 export interface Crumb {
   label: string;
@@ -36,8 +36,7 @@ export function Layout({
 }) {
   const me = useMe();
   const location = useLocation();
-  const project = useProject(context.projectId);
-  const orgId = context.orgId ?? project.data?.organizationId;
+  const { pageOrgId, orgId, projectId: menuProjectId } = useMenuContext(context);
   const [collapsed, setCollapsed] = useState(
     () => localCollapsed() ?? me.preferences.sidebarCollapsed ?? false,
   );
@@ -73,16 +72,16 @@ export function Layout({
     });
   }, []);
 
-  const boardTab = context.projectId
-    ? (context.boardId ?? lastBoardOf(context.projectId))
-    : undefined;
+  const boardTab = menuProjectId ? (context.boardId ?? lastBoardOf(menuProjectId)) : undefined;
 
   return (
     <div
       className={`app${full ? ' app-full' : ''}${collapsed ? ' menu-recolhido' : ''}${drawer ? ' gaveta-aberta' : ''}`}
     >
       <Sidebar
-        ctx={{ ...context, orgId }}
+        ctx={{ ...context, orgId: pageOrgId }}
+        menuProjectId={menuProjectId}
+        menuOrgId={orgId}
         collapsed={collapsed && !drawer}
         onToggleCollapsed={drawer ? () => setDrawer(false) : toggleCollapsed}
         onNavigate={() => setDrawer(false)}
@@ -121,19 +120,19 @@ export function Layout({
           </div>
         </header>
         <main className="main">{children}</main>
-        {context.projectId && (
+        {menuProjectId && (
           <nav className="abas-celular" aria-label="Atalhos">
             {boardTab && (
               <Link
                 to={`/b/${boardTab}`}
-                aria-current={location.pathname.startsWith('/b/') ? 'page' : undefined}
+                aria-current={location.pathname === `/b/${boardTab}` ? 'page' : undefined}
               >
                 <Icon name="board" />
                 Quadro
               </Link>
             )}
             <Link
-              to={`/p/${context.projectId}/itens`}
+              to={`/p/${menuProjectId}/itens`}
               aria-current={location.pathname.endsWith('/itens') ? 'page' : undefined}
             >
               <Icon name="list" />
@@ -150,7 +149,13 @@ export function Layout({
           </nav>
         )}
       </div>
-      {palette && <CommandPalette ctx={context} orgId={orgId} onClose={() => setPalette(false)} />}
+      {palette && (
+        <CommandPalette
+          ctx={{ ...context, projectId: menuProjectId }}
+          orgId={orgId}
+          onClose={() => setPalette(false)}
+        />
+      )}
     </div>
   );
 }

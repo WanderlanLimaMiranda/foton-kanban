@@ -2,6 +2,7 @@ import type {
   ActivityEntry,
   Attachment,
   Board,
+  BoardMetrics,
   BoardSummary,
   Comment,
   Organization,
@@ -13,7 +14,7 @@ import type {
   WorkItemListEntry,
   WorkItemRef,
 } from '@foton/shared';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, apiAll } from './client';
 
 export const keys = {
@@ -25,6 +26,7 @@ export const keys = {
   projectMembers: (id: string) => ['project', id, 'members'] as const,
   boards: (projectId: string) => ['project', projectId, 'boards'] as const,
   board: (id: string) => ['board', id] as const,
+  boardMetrics: (id: string, query: string) => ['board', id, 'metrics', query] as const,
   projectItems: (projectId: string, query: string) =>
     ['project', projectId, 'items', query] as const,
   search: (projectId: string, q: string) => ['project', projectId, 'search', q] as const,
@@ -77,6 +79,16 @@ export const useBoard = (id: string | undefined) =>
     enabled: Boolean(id),
   });
 
+/** Métricas do quadro; ao trocar período ou filtro, mantém as anteriores até chegarem as novas. */
+export const useBoardMetrics = (id: string, query: string) =>
+  useQuery({
+    queryKey: keys.boardMetrics(id, query),
+    queryFn: () => api<BoardMetrics>(`/boards/${id}/metrics?${query}`),
+    enabled: Boolean(id),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === id ? keepPreviousData(previous) : undefined,
+  });
+
 /** Lista paginada de itens do projeto; `query` já vem em formato de URL (filtros + status). */
 export const useProjectItems = (projectId: string, query: string) =>
   useInfiniteQuery({
@@ -87,6 +99,8 @@ export const useProjectItems = (projectId: string, query: string) =>
         `/projects/${projectId}/items?${query}${pageParam ? `&cursor=${pageParam}` : ''}`,
       ),
     getNextPageParam: (last) => last.nextCursor,
+    // Vínculos mudam no detalhe do item: ao voltar, a lista precisa saber o que pode ser apagado.
+    refetchOnMount: 'always',
   });
 
 export const useItemSearch = (projectId: string | undefined, q: string) =>

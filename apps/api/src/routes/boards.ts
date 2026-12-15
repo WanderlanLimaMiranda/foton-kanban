@@ -1,4 +1,11 @@
-import { createBoardSchema, updateBoardSchema, type Board, type BoardSummary } from '@foton/shared';
+import {
+  createBoardSchema,
+  metricsQuerySchema,
+  updateBoardSchema,
+  type Board,
+  type BoardMetrics,
+  type BoardSummary,
+} from '@foton/shared';
 import type { FastifyInstance } from 'fastify';
 import { tx } from '../db';
 import { notFound, unprocessable } from '../errors';
@@ -12,6 +19,7 @@ import {
   type BoardRow,
 } from '../services/boards';
 import { assertFlowPoints } from '../services/board-config';
+import { boardMetrics } from '../services/metrics';
 
 export async function boardRoutes(app: FastifyInstance) {
   app.addHook('onRequest', app.authenticate);
@@ -58,6 +66,13 @@ export async function boardRoutes(app: FastifyInstance) {
     const boardId = uuidParam(request.params);
     const access = await requireBoard(app.db, request.userId, boardId, 'viewer');
     return loadBoard(app.db, boardId, access.role);
+  });
+
+  app.get('/boards/:id/metrics', async (request): Promise<BoardMetrics> => {
+    const boardId = uuidParam(request.params);
+    const query = metricsQuerySchema.parse(request.query);
+    await requireBoard(app.db, request.userId, boardId, 'viewer');
+    return boardMetrics(app.db, boardId, query);
   });
 
   app.patch('/boards/:id', async (request): Promise<BoardSummary> => {

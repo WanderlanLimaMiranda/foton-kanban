@@ -31,7 +31,6 @@ export interface ColumnRow {
   name: string;
   position: number;
   wip_limit: number | null;
-  wip_hard: boolean;
   wip_policy: string | null;
   state: ColumnState;
   is_split: boolean;
@@ -43,7 +42,6 @@ export const toColumn = (r: ColumnRow): BoardColumn => ({
   name: r.name,
   position: r.position,
   wipLimit: r.wip_limit,
-  wipHard: r.wip_hard,
   wipPolicy: r.wip_policy,
   state: r.state,
   isSplit: r.is_split,
@@ -100,6 +98,7 @@ export interface ItemRow {
   column_entered_at: Date;
   comment_count: number;
   attachment_count: number;
+  linked_keys: string[];
   task_total: number;
   task_done: number;
   task_remaining_work: number;
@@ -153,6 +152,7 @@ export const toWorkItem = (r: ItemRow): WorkItem => ({
   columnEnteredAt: r.column_entered_at.toISOString(),
   commentCount: r.comment_count,
   attachmentCount: r.attachment_count,
+  linkedKeys: r.linked_keys,
   taskTotal: r.task_total,
   taskDone: r.task_done,
   taskRemainingWork: r.task_remaining_work,

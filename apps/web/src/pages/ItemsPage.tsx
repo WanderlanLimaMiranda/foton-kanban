@@ -1,12 +1,13 @@
 import {
   ITEM_STATUSES,
   filtersToParams,
+  linkedItemMessage,
   type ItemStatus,
   type WorkItemListEntry,
 } from '@foton/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useBoards, useOrg, useProject, useProjectItems, useProjectMembers } from '../api/queries';
 import { STATE_LABELS } from '../settings/labels';
@@ -45,6 +46,8 @@ export function ItemsPage() {
   const boardParam = params.get('boardId');
   const boardId = isId(boardParam) ? boardParam : '';
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   const setParam = (key: string, value: string) =>
     setParams(
@@ -87,7 +90,52 @@ export function ItemsPage() {
     }
   };
 
+  const refreshItem = async (row: WorkItemListEntry) => {
+    await Promise.all(
+      [['project', projectId], ['board', row.boardId], ['item']].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
+  };
+
+  /** Sem confirmação: a exclusão é recuperável e o aviso oferece "Desfazer". */
+  const remove = async (row: WorkItemListEntry) => {
+    if (row.linkedKeys.length > 0) {
+      toast(
+        linkedItemMessage(row.key, row.linkedKeys),
+        'warning',
+        // O descartado não abre no quadro: o vínculo sai pelo outro item ou depois de restaurar.
+        row.discardedAt
+          ? undefined
+          : { label: 'Abrir item', onClick: () => navigate(`/b/${row.boardId}?item=${row.id}`) },
+      );
+      return;
+    }
+    setDeleting(row.id);
+    try {
+      await api(`/items/${row.id}`, { method: 'DELETE' });
+      toast(`${row.key} apagado.`, 'info', {
+        label: 'Desfazer',
+        onClick: async () => {
+          try {
+            await api(`/items/${row.id}/restore`, { method: 'POST' });
+            await refreshItem(row);
+          } catch (err) {
+            toast(errorMessage(err), 'error');
+          }
+        },
+      });
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      // Também no erro: o item pode ter ganhado um vínculo depois que a lista foi carregada.
+      await refreshItem(row);
+      setDeleting(null);
+    }
+  };
+
   const p = project.data;
+  const canEdit = p !== undefined && p.myRole !== 'viewer';
   return (
     <Layout
       context={{ projectId }}
@@ -108,6 +156,9 @@ export function ItemsPage() {
               <span aria-current="page">
                 <Icon name="list" small /> Lista
               </span>
+              <Link to={`/b/${boardId}/metricas`}>
+                <Icon name="chart" small /> Métricas
+              </Link>
             </nav>
           )}
           <FilterBar
@@ -165,7 +216,7 @@ export function ItemsPage() {
                   <th scope="col">Responsável</th>
                   <th scope="col">{status === 'discarded' ? 'Descartado' : 'Na coluna desde'}</th>
                   {status === 'discarded' && <th scope="col">Motivo</th>}
-                  {status === 'discarded' && (
+                  {canEdit && (
                     <th scope="col">
                       <span className="visually-hidden">Ações</span>
                     </th>
@@ -203,9 +254,9 @@ export function ItemsPage() {
                     </td>
                     <td>{dateFmt.format(new Date(r.discardedAt ?? r.columnEnteredAt))}</td>
                     {status === 'discarded' && <td>{r.discardReason}</td>}
-                    {status === 'discarded' && (
-                      <td>
-                        {p?.myRole !== 'viewer' && (
+                    {canEdit && (
+                      <td className="acoes">
+                        {status === 'discarded' && (
                           <button
                             type="button"
                             className="button ghost"
@@ -215,6 +266,22 @@ export function ItemsPage() {
                             Restaurar
                           </button>
                         )}
+                        {/* Com vínculo fica apagado, mas clicável: o clique explica o motivo. */}
+                        <button
+                          type="button"
+                          className="button ghost small danger"
+                          aria-label={`Apagar ${r.key}`}
+                          aria-disabled={r.linkedKeys.length > 0}
+                          title={
+                            r.linkedKeys.length > 0
+                              ? linkedItemMessage(r.key, r.linkedKeys)
+                              : undefined
+                          }
+                          disabled={deleting === r.id}
+                          onClick={() => void remove(r)}
+                        >
+                          Apagar
+                        </button>
                       </td>
                     )}
                   </tr>

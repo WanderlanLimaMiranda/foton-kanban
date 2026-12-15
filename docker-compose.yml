@@ -54,13 +54,18 @@ services:
       timeout: 3s
       retries: 10
       start_period: 10s
-    networks: [internal]
+    networks:
+      internal:
+        # Nome usado pelo Nginx; ver infra/nginx/nginx.conf.
+        aliases: [api.kanban.internal]
     restart: unless-stopped
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+    # Sem DNS externo: só nomes de serviços do Docker resolvem. Ver infra/nginx/nginx.conf.
+    dns: [127.0.0.1]
     ports:
       - '${WEB_PORT:-8080}:80'
     depends_on:

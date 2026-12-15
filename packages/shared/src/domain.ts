@@ -160,7 +160,6 @@ export interface BoardColumn {
   name: string;
   position: number;
   wipLimit: number | null;
-  wipHard: boolean;
   wipPolicy: string | null;
   state: ColumnState;
   isSplit: boolean;
@@ -213,6 +212,8 @@ export interface WorkItem {
   columnEnteredAt: string;
   commentCount: number;
   attachmentCount: number;
+  /** Chaves dos itens ligados a este (vínculos de qualquer tipo, sem os apagados). */
+  linkedKeys: string[];
   /** Tarefas filhas: total, fechadas e soma das horas (rollup). */
   taskTotal: number;
   taskDone: number;
@@ -226,6 +227,22 @@ export interface WorkItem {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
+}
+
+/** Aviso de que a coluna está no limite de WIP e não recebe mais itens. */
+export function wipLimitMessage(columnName: string, limit: number): string {
+  const amount = `${limit} ${limit === 1 ? 'item' : 'itens'}`;
+  return `A coluna "${columnName}" atingiu o limite de ${amount}. Libere espaço nela antes de colocar outro item.`;
+}
+
+/** Aviso de que o item não pode ser apagado enquanto estiver ligado a outros. */
+export function linkedItemMessage(key: string, linkedKeys: string[]): string {
+  const shown = linkedKeys.slice(0, 5);
+  const rest = linkedKeys.length - shown.length;
+  const names = rest > 0 ? [...shown, `mais ${rest}`] : shown;
+  const list =
+    names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}` : names[0];
+  return `${key} está ligado a ${list}. Desvincule o item antes de apagar.`;
 }
 
 /** Cartão do quadro: todo item que não é tarefa ocupa coluna, raia e posição. */
