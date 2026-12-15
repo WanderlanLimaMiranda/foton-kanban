@@ -54,6 +54,7 @@ export interface SwimlaneRow {
   position: number;
   kind: SwimlaneKind;
   is_default: boolean;
+  policy: string | null;
 }
 
 export const toSwimlane = (r: SwimlaneRow): Swimlane => ({
@@ -62,6 +63,7 @@ export const toSwimlane = (r: SwimlaneRow): Swimlane => ({
   position: r.position,
   kind: r.kind,
   isDefault: r.is_default,
+  policy: r.policy,
 });
 
 export interface ItemRow {

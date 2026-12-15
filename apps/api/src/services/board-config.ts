@@ -333,9 +333,17 @@ export async function updateSwimlane(
   }
   const { rows } = await client.query<SwimlaneRow>(
     `UPDATE swimlanes SET name = coalesce($2, name), kind = coalesce($3::swimlane_kind, kind),
-            is_default = CASE WHEN $4 THEN true ELSE is_default END
+            is_default = CASE WHEN $4 THEN true ELSE is_default END,
+            policy = CASE WHEN $5 THEN $6 ELSE policy END
       WHERE id = $1 RETURNING *`,
-    [laneId, input.name ?? null, input.kind ?? null, input.isDefault === true],
+    [
+      laneId,
+      input.name ?? null,
+      input.kind ?? null,
+      input.isDefault === true,
+      input.policy !== undefined,
+      input.policy ?? null,
+    ],
   );
   return toSwimlane(rows[0]!);
 }

@@ -94,7 +94,8 @@ export async function boardRoutes(app: FastifyInstance) {
         `UPDATE boards SET name = coalesce($2, name), archived = coalesce($3, archived),
                 commitment_column_id = CASE WHEN $4 THEN $5::uuid ELSE commitment_column_id END,
                 delivery_column_id = CASE WHEN $6 THEN $7::uuid ELSE delivery_column_id END,
-                settings = coalesce($8::jsonb, settings)
+                settings = coalesce($8::jsonb, settings),
+                policy = CASE WHEN $9 THEN $10 ELSE policy END
           WHERE id = $1
          RETURNING id, project_id, name, archived`,
         [
@@ -106,6 +107,8 @@ export async function boardRoutes(app: FastifyInstance) {
           input.deliveryColumnId !== undefined,
           input.deliveryColumnId ?? null,
           input.settings ? JSON.stringify(input.settings) : null,
+          input.policy !== undefined,
+          input.policy ?? null,
         ],
       );
       if (!rows[0]) throw notFound();
