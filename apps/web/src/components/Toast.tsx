@@ -12,17 +12,21 @@ interface Toast {
   action?: Action;
 }
 
-type Push = (message: string, kind?: Kind, action?: Action) => void;
+type Push = (message: string, kind?: Kind, action?: Action, duration?: number) => void;
 const ToastContext = createContext<Push>(() => undefined);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const push = useCallback<Push>(
-    (message, kind = 'info', action) => {
+    (message, kind = 'info', action, duration = action ? 8000 : 6000) => {
       const id = Date.now() + Math.random();
-      setToasts((t) => [...t.slice(-3), { id, kind, message, action }]);
-      setTimeout(() => dismiss(id), action ? 8000 : 6000);
+      // O mesmo aviso repetido substitui o anterior em vez de empilhar.
+      setToasts((t) => [
+        ...t.filter((x) => action || x.action || x.message !== message).slice(-3),
+        { id, kind, message, action },
+      ]);
+      setTimeout(() => dismiss(id), duration);
     },
     [dismiss],
   );

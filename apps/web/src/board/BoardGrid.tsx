@@ -28,6 +28,7 @@ import {
 } from '@dnd-kit/sortable';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CardView, SortableCard } from './Card';
+import { ColumnPolicies } from './ColumnPolicies';
 import { QuickCreate } from './QuickCreate';
 import {
   buildCells,
@@ -258,11 +259,7 @@ export function BoardGrid({
             const status = wipStatus(board, col);
             const count = columnCount(board, col.id);
             return (
-              <div
-                key={col.id}
-                className={`column-header wip-${status} ${flowClass(col)}`}
-                title={col.wipPolicy ?? undefined}
-              >
+              <div key={col.id} className={`column-header wip-${status} ${flowClass(col)}`}>
                 {col.id === board.commitmentColumnId && (
                   <span
                     className="marco"
@@ -277,6 +274,7 @@ export function BoardGrid({
                   </span>
                 )}
                 <span className="column-name">{col.name}</span>
+                <ColumnPolicies column={col} />
                 <span
                   className="column-count"
                   aria-label={

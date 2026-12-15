@@ -48,6 +48,14 @@ export function useBoardActions(boardId: string) {
           body: { version: item.version, ...target, index },
         });
         queryClient.setQueryData<Board>(key, (b) => (b ? replaceItem(b, updated) : b));
+        if (column?.definitionOfDone && column.id !== item.columnId) {
+          toast(
+            `Definição de pronto de ${column.name}:\n${column.definitionOfDone}`,
+            'info',
+            undefined,
+            12_000,
+          );
+        }
       } catch (err) {
         handleConflict(err, snapshot);
       } finally {

@@ -129,7 +129,7 @@ function ColumnEditor({
         <textarea
           rows={2}
           value={d.wipPolicy}
-          maxLength={1000}
+          maxLength={2000}
           placeholder="Ex.: só puxe um item novo quando houver par para revisar."
           onChange={(e) => set('wipPolicy', e.target.value)}
         />
@@ -139,7 +139,7 @@ function ColumnEditor({
         <textarea
           rows={3}
           value={d.definitionOfDone}
-          maxLength={4000}
+          maxLength={2000}
           placeholder="O que precisa estar feito para o item sair desta coluna."
           onChange={(e) => set('definitionOfDone', e.target.value)}
         />
