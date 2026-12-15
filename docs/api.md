@@ -85,9 +85,9 @@ Todas exigem admin do projeto e vão para a auditoria.
 
 | Método | Rota                             | Corpo / observação |
 | ------ | -------------------------------- | ------------------ |
-| POST   | `/boards/:id/columns`            | `{name, state?, isSplit?, index?, wipLimit?, wipHard?, wipPolicy?, definitionOfDone?}`; sem `index`, entra antes da última |
+| POST   | `/boards/:id/columns`            | `{name, state?, isSplit?, index?, wipLimit?, wipPolicy?, definitionOfDone?}`; sem `index`, entra antes da última |
 | PUT    | `/boards/:id/columns/order`      | `{ids}` com todas as colunas vivas; 422 `invalid_order` ou `invalid_flow_points` |
-| PATCH  | `/columns/:id`                   | campos acima; tirar o limite desliga o bloqueio rígido; ligar/desligar a divisão devolve os itens para "Fazendo" |
+| PATCH  | `/columns/:id`                   | campos acima; ligar/desligar a divisão devolve os itens para "Fazendo" |
 | DELETE | `/columns/:id?moveTo=`           | com itens exige `moveTo` (422 `column_not_empty` com `details.count`); recusa a última coluna (`last_column`) e pontos de fluxo (`flow_point_column`) |
 | POST   | `/boards/:id/swimlanes`          | `{name, kind?}`; urgência (`expedite`) entra no topo |
 | PUT    | `/boards/:id/swimlanes/order`    | `{ids}` |

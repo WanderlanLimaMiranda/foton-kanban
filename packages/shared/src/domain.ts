@@ -160,7 +160,6 @@ export interface BoardColumn {
   name: string;
   position: number;
   wipLimit: number | null;
-  wipHard: boolean;
   wipPolicy: string | null;
   state: ColumnState;
   isSplit: boolean;
@@ -228,6 +227,12 @@ export interface WorkItem {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
+}
+
+/** Aviso de que a coluna está no limite de WIP e não recebe mais itens. */
+export function wipLimitMessage(columnName: string, limit: number): string {
+  const amount = `${limit} ${limit === 1 ? 'item' : 'itens'}`;
+  return `A coluna "${columnName}" atingiu o limite de ${amount}. Libere espaço nela antes de colocar outro item.`;
 }
 
 /** Aviso de que o item não pode ser apagado enquanto estiver ligado a outros. */

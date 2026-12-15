@@ -62,11 +62,10 @@ export async function createColumn(
   const columns = await liveColumns(client, boardId);
   // Sem índice, a coluna nova entra antes da última (normalmente "Concluído").
   const index = Math.min(input.index ?? Math.max(columns.length - 1, 0), columns.length);
-  if (input.wipHard && !input.wipLimit) throw wipHardRequiresLimit();
   const { rows } = await client.query<ColumnRow>(
     `INSERT INTO board_columns
-       (board_id, name, position, state, is_split, wip_limit, wip_hard, wip_policy, definition_of_done)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+       (board_id, name, position, state, is_split, wip_limit, wip_policy, definition_of_done)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
     [
       boardId,
       input.name,
@@ -74,7 +73,6 @@ export async function createColumn(
       input.state,
       input.isSplit,
       input.wipLimit ?? null,
-      input.wipHard ?? false,
       input.wipPolicy ?? null,
       input.definitionOfDone ?? null,
     ],
@@ -86,9 +84,6 @@ export async function createColumn(
   await assertFlowPoints(client, boardId);
   return toColumn({ ...created, position: index + 1 });
 }
-
-const wipHardRequiresLimit = () =>
-  unprocessable('wip_hard_requires_limit', 'O bloqueio rígido exige um limite de WIP');
 
 async function lockLiveColumn(client: Client, columnId: string): Promise<ColumnRow> {
   const { rows } = await client.query<ColumnRow>(
@@ -120,9 +115,6 @@ export async function updateColumn(
 ): Promise<BoardColumn> {
   const current = await lockLiveColumn(client, columnId);
   const wipLimit = input.wipLimit !== undefined ? input.wipLimit : current.wip_limit;
-  // Tirar o limite desliga o bloqueio rígido, em vez de recusar a mudança.
-  const wipHard = wipLimit === null ? false : (input.wipHard ?? current.wip_hard);
-  if (input.wipHard && wipLimit === null) throw wipHardRequiresLimit();
 
   const { rows } = await client.query<ColumnRow>(
     `UPDATE board_columns SET
@@ -130,9 +122,8 @@ export async function updateColumn(
        state = coalesce($3::column_state, state),
        is_split = coalesce($4, is_split),
        wip_limit = $5,
-       wip_hard = $6,
-       wip_policy = CASE WHEN $7 THEN $8 ELSE wip_policy END,
-       definition_of_done = CASE WHEN $9 THEN $10 ELSE definition_of_done END
+       wip_policy = CASE WHEN $6 THEN $7 ELSE wip_policy END,
+       definition_of_done = CASE WHEN $8 THEN $9 ELSE definition_of_done END
      WHERE id = $1 RETURNING *`,
     [
       columnId,
@@ -140,7 +131,6 @@ export async function updateColumn(
       input.state ?? null,
       input.isSplit ?? null,
       wipLimit,
-      wipHard,
       input.wipPolicy !== undefined,
       input.wipPolicy ?? null,
       input.definitionOfDone !== undefined,

@@ -31,7 +31,6 @@ export interface ColumnRow {
   name: string;
   position: number;
   wip_limit: number | null;
-  wip_hard: boolean;
   wip_policy: string | null;
   state: ColumnState;
   is_split: boolean;
@@ -43,7 +42,6 @@ export const toColumn = (r: ColumnRow): BoardColumn => ({
   name: r.name,
   position: r.position,
   wipLimit: r.wip_limit,
-  wipHard: r.wip_hard,
   wipPolicy: r.wip_policy,
   state: r.state,
   isSplit: r.is_split,

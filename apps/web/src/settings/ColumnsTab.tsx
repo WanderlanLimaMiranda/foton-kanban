@@ -12,7 +12,6 @@ interface Draft {
   state: ColumnState;
   isSplit: boolean;
   wipLimit: string;
-  wipHard: boolean;
   wipPolicy: string;
   definitionOfDone: string;
 }
@@ -22,7 +21,6 @@ const draftOf = (c: BoardColumn): Draft => ({
   state: c.state,
   isSplit: c.isSplit,
   wipLimit: c.wipLimit?.toString() ?? '',
-  wipHard: c.wipHard,
   wipPolicy: c.wipPolicy ?? '',
   definitionOfDone: c.definitionOfDone ?? '',
 });
@@ -56,7 +54,6 @@ function ColumnEditor({
           state: d.state,
           isSplit: d.isSplit,
           wipLimit: limit,
-          wipHard: limit === null ? false : d.wipHard,
           wipPolicy: d.wipPolicy.trim() || null,
           definitionOfDone: d.definitionOfDone.trim() || null,
         },
@@ -116,15 +113,7 @@ function ColumnEditor({
             placeholder="Sem limite"
             onChange={(e) => set('wipLimit', e.target.value)}
           />
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={limit !== null && d.wipHard}
-            disabled={limit === null}
-            onChange={(e) => set('wipHard', e.target.checked)}
-          />
-          Bloqueio rígido (não deixa passar do limite)
+          <small className="muted">No limite, a coluna não recebe mais itens.</small>
         </label>
         <label className="check">
           <input
@@ -248,12 +237,7 @@ export function ColumnsTab({ board }: { board: Board }) {
                 <strong>{c.name}</strong>
                 <span className="selos">
                   <span className="badge">{STATE_LABELS[c.state]}</span>
-                  {c.wipLimit !== null && (
-                    <span className="badge">
-                      WIP {c.wipLimit}
-                      {c.wipHard ? ' · rígido' : ''}
-                    </span>
-                  )}
+                  {c.wipLimit !== null && <span className="badge">WIP {c.wipLimit}</span>}
                   {c.isSplit && <span className="badge">Dividida</span>}
                   {c.id === board.commitmentColumnId && (
                     <span className="badge destaque">Compromisso</span>

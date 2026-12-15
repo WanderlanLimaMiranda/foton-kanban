@@ -1,11 +1,11 @@
-import type { Board, BoardSummary, WorkItem } from '@foton/shared';
+import { wipLimitMessage, type Board, type BoardSummary, type WorkItem } from '@foton/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { ApiError, api } from '../api/client';
 import { keys } from '../api/queries';
 import { useToast } from '../components/Toast';
 import { errorMessage } from '../components/ui';
-import { applyMove, replaceItem, type Cell } from './model';
+import { applyMove, isColumnFull, replaceItem, type Cell } from './model';
 
 /** Ações do quadro com atualização otimista e rollback. */
 export function useBoardActions(boardId: string) {
@@ -34,6 +34,13 @@ export function useBoardActions(boardId: string) {
     async (item: WorkItem, target: Cell, index: number) => {
       await queryClient.cancelQueries({ queryKey: key });
       const snapshot = queryClient.getQueryData<Board>(key);
+      const column = snapshot?.columns.find((c) => c.id === target.columnId);
+      if (snapshot && column && column.id !== item.columnId && isColumnFull(snapshot, column)) {
+        toast(wipLimitMessage(column.name, column.wipLimit!), 'error');
+        // Outra pessoa pode ter liberado espaço: atualiza a contagem para a próxima tentativa.
+        void queryClient.invalidateQueries({ queryKey: key });
+        return;
+      }
       if (snapshot) queryClient.setQueryData(key, applyMove(snapshot, item.id, target, index));
       try {
         const updated = await api<WorkItem>(`/items/${item.id}/move`, {
@@ -49,7 +56,7 @@ export function useBoardActions(boardId: string) {
         void queryClient.invalidateQueries({ queryKey: keys.item(item.id) });
       }
     },
-    [handleConflict, key, queryClient],
+    [handleConflict, key, queryClient, toast],
   );
 
   const createItem = useCallback(

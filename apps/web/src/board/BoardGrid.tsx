@@ -18,6 +18,7 @@ import {
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
+  type Over,
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -28,7 +29,15 @@ import {
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CardView, SortableCard } from './Card';
 import { QuickCreate } from './QuickCreate';
-import { buildCells, cellId, columnCount, parseCellId, wipStatus, type Cell } from './model';
+import {
+  buildCells,
+  cellId,
+  columnCount,
+  isColumnFull,
+  parseCellId,
+  wipStatus,
+  type Cell,
+} from './model';
 
 interface Props {
   board: Board;
@@ -70,7 +79,7 @@ function CellZone({
   return (
     <div
       ref={setNodeRef}
-      className={`cell${isOver ? (invalid ? ' drop-invalid' : ' drop-target') : ''}`}
+      className={`cell${invalid ? ' drop-invalid' : isOver ? ' drop-target' : ''}`}
       aria-label={label}
     >
       {label && <div className="subarea-label">{label}</div>}
@@ -123,6 +132,7 @@ export function BoardGrid({
       .join(' ');
   const [dragCells, setDragCells] = useState<Record<string, string[]> | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [blockedCell, setBlockedCell] = useState<string | null>(null);
   const origin = useRef<{ cell: string; index: number } | null>(null);
   const justDragged = useRef(false);
   const cells = dragCells ?? baseCells;
@@ -140,16 +150,17 @@ export function BoardGrid({
     }),
   );
 
-  /** Coluna com WIP rígido cheia não aceita entrada (o servidor também recusa). */
+  /** Coluna no limite de WIP não aceita entrada: o cartão nem chega a ser mostrado nela. */
   const isBlockedTarget = (target: string): boolean => {
     if (!origin.current) return false;
     const { columnId } = parseCellId(target);
     const fromColumn = parseCellId(origin.current.cell).columnId;
     const column = columnsById.get(columnId);
-    if (!column || columnId === fromColumn || !column.wipHard || column.wipLimit === null)
-      return false;
-    return columnCount(board, columnId) >= column.wipLimit;
+    return Boolean(column) && columnId !== fromColumn && isColumnFull(board, column!);
   };
+
+  const cellUnder = (over: Over, from: Record<string, string[]>): string | undefined =>
+    (over.data.current?.cellId as string | undefined) ?? findCell(from, String(over.id));
 
   const onDragStart = ({ active }: DragStartEvent) => {
     const id = String(active.id);
@@ -161,11 +172,13 @@ export function BoardGrid({
   };
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
-    if (!over || !dragCells) return;
+    if (!over || !dragCells) return setBlockedCell(null);
     const id = String(active.id);
     const from = findCell(dragCells, id);
-    const to =
-      (over.data.current?.cellId as string | undefined) ?? findCell(dragCells, String(over.id));
+    const to = cellUnder(over, dragCells);
+    const blocked = to !== undefined && isBlockedTarget(to);
+    setBlockedCell(blocked ? to : null);
+    if (blocked) return;
     if (!from || !to || from === to) return;
     setDragCells((prev) => {
       if (!prev) return prev;
@@ -181,6 +194,7 @@ export function BoardGrid({
   const finish = () => {
     setDragCells(null);
     setActiveId(null);
+    setBlockedCell(null);
     origin.current = null;
     justDragged.current = true;
     setTimeout(() => (justDragged.current = false), 0);
@@ -191,6 +205,14 @@ export function BoardGrid({
     const start = origin.current;
     const current = dragCells;
     if (!over || !current || !start) return finish();
+    const dropped = cellUnder(over, current);
+    if (dropped && isBlockedTarget(dropped)) {
+      const blockedItem = items.get(id);
+      finish();
+      // Quem move mostra o aviso do limite; o cartão volta para onde estava.
+      if (blockedItem) onMove(blockedItem, parseCellId(dropped), 0);
+      return;
+    }
     const to = findCell(current, id);
     if (!to) return finish();
     let list = current[to]!;
@@ -264,7 +286,6 @@ export function BoardGrid({
                   }
                 >
                   {col.wipLimit !== null ? `${count}/${col.wipLimit}` : count}
-                  {col.wipHard && <span title="Limite rígido"> 🔒</span>}
                 </span>
                 {status === 'over' && <span className="wip-warning">Acima do limite de WIP</span>}
               </div>
@@ -304,7 +325,7 @@ export function BoardGrid({
                       items={items}
                       column={col}
                       canEdit={canEdit}
-                      invalid={isBlockedTarget(doing)}
+                      invalid={blockedCell === doing}
                       label={col.isSplit ? 'Fazendo' : undefined}
                       onOpen={open}
                     >
@@ -323,7 +344,7 @@ export function BoardGrid({
                         items={items}
                         column={col}
                         canEdit={canEdit}
-                        invalid={isBlockedTarget(done)}
+                        invalid={blockedCell === done}
                         label="Feito"
                         onOpen={open}
                       />

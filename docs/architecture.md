@@ -94,8 +94,9 @@ O IP do cliente só é lido de `X-Forwarded-For` quando há proxies confiáveis 
 - **Concorrência otimista**: toda alteração envia `version`. Versão antiga recebe 409
   `version_conflict` com o item atual em `details.current`; a interface mostra a versão nova e pede para
   refazer.
-- **WIP**: limite brando registra `wip_exceeded` no histórico e destaca a coluna; limite rígido
-  (`wip_hard`) recusa com 422 `wip_limit_reached`. A coluna de destino é travada durante a contagem.
+- **WIP**: coluna no limite não recebe mais itens (422 `wip_limit_reached`), ao mover, criar, transferir
+  ou restaurar. A coluna de destino é travada durante a contagem. Reduzir o limite não tira os itens que
+  já estão nela; a coluna só fica destacada. `wip_exceeded` existe apenas em históricos antigos.
 - **Tempos**: cada troca de coluna fecha e abre uma `column_transitions`. `started_at` e `completed_at`
   são gravados na primeira entrada em coluna em andamento e concluída. Servem às métricas das próximas
   fases.

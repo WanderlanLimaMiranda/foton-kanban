@@ -4,6 +4,7 @@ import {
   hasEstimate,
   hasHours,
   linkedItemMessage,
+  wipLimitMessage,
   type CreateTaskInput,
   positionBetween,
   type CreateItemInput,
@@ -265,31 +266,28 @@ async function findSwimlane(
 }
 
 /**
- * Limite de WIP. Flexível: devolve o excesso para ser registrado no histórico.
- * Rígido: recusa a entrada com 422.
+ * Limite de WIP: coluna que já atingiu o limite não recebe mais itens (422).
  */
-async function checkWip(
+async function assertWipRoom(
   client: Client,
   column: ColumnRow,
   excludeItemId: string | null,
-): Promise<{ limit: number; count: number } | null> {
-  if (column.wip_limit === null) return null;
+): Promise<void> {
+  if (column.wip_limit === null) return;
   const { rows } = await client.query<{ count: number }>(
     `SELECT count(*) AS count FROM work_items
       WHERE column_id = $1 AND deleted_at IS NULL AND discarded_at IS NULL
         AND ($2::uuid IS NULL OR id <> $2)`,
     [column.id, excludeItemId],
   );
-  const after = (rows[0]?.count ?? 0) + 1;
-  if (after <= column.wip_limit) return null;
-  if (column.wip_hard) {
-    throw unprocessable(
-      'wip_limit_reached',
-      `A coluna "${column.name}" atingiu o limite de ${column.wip_limit} ${column.wip_limit === 1 ? 'item' : 'itens'}`,
-      { columnId: column.id, limit: column.wip_limit, count: after - 1 },
-    );
+  const count = rows[0]?.count ?? 0;
+  if (count >= column.wip_limit) {
+    throw unprocessable('wip_limit_reached', wipLimitMessage(column.name, column.wip_limit), {
+      columnId: column.id,
+      limit: column.wip_limit,
+      count,
+    });
   }
-  return { limit: column.wip_limit, count: after };
 }
 
 /**
@@ -350,21 +348,6 @@ async function closeTransition(client: Client, itemId: string): Promise<void> {
   );
 }
 
-async function logWipExceeded(
-  client: Client,
-  itemId: string,
-  actorId: string,
-  column: ColumnRow,
-  wip: { limit: number; count: number },
-): Promise<void> {
-  await logActivity(client, itemId, actorId, 'wip_exceeded', null, {
-    columnId: column.id,
-    columnName: column.name,
-    limit: wip.limit,
-    count: wip.count,
-  });
-}
-
 export async function createItem(
   client: Client,
   actorId: string,
@@ -376,7 +359,7 @@ export async function createItem(
   assertEstimate(input.type, input.estimate);
   const column = await lockColumn(client, boardId, input.columnId ?? null);
   const swimlaneId = await findSwimlane(client, boardId, input.swimlaneId ?? null);
-  const wip = await checkWip(client, column, null);
+  await assertWipRoom(client, column, null);
 
   const seq = await client.query<{ item_seq: number }>(
     'UPDATE projects SET item_seq = item_seq + 1 WHERE id = $1 RETURNING item_seq',
@@ -427,7 +410,6 @@ export async function createItem(
     columnId: column.id,
     columnName: column.name,
   });
-  if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
   return getItem(client, itemId);
 }
 
@@ -625,7 +607,7 @@ export async function updateItem(
 
 /**
  * Move o item para uma coluna, raia e posição do mesmo quadro. Grava a transição de coluna,
- * preenche started_at/completed_at na primeira entrada e registra excesso de WIP.
+ * preenche started_at/completed_at na primeira entrada e respeita o limite de WIP.
  */
 export async function moveItem(
   client: Client,
@@ -647,7 +629,7 @@ export async function moveItem(
 
   const columnChanged = column.id !== item.column_id;
   const subareaChanged = input.isColumnDone !== item.is_column_done;
-  const wip = columnChanged ? await checkWip(client, column, itemId) : null;
+  if (columnChanged) await assertWipRoom(client, column, itemId);
 
   const position = await placeInCell(
     client,
@@ -703,7 +685,6 @@ export async function moveItem(
   if (swimlaneId !== item.swimlane_id) {
     await logActivity(client, itemId, actorId, 'swimlane', item.swimlane_id, swimlaneId);
   }
-  if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
 
   return getItem(client, itemId);
 }
@@ -744,7 +725,7 @@ export async function restoreItem(
     return getItem(client, itemId);
   }
   const column = await lockColumn(client, item.board_id, item.column_id);
-  const wip = await checkWip(client, column, itemId);
+  await assertWipRoom(client, column, itemId);
   // Tarefas apagadas junto com o pai, antes de a exclusão exigir item sem vínculos, voltam com ele.
   // Antes do pai: compara no banco o instante exato da exclusão (o JS perde os microssegundos).
   await client.query(
@@ -760,7 +741,6 @@ export async function restoreItem(
   );
   await openTransition(client, itemId, item.board_id, column, item.is_column_done);
   await logActivity(client, itemId, actorId, 'restored', null, true);
-  if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
   return getItem(client, itemId);
 }
 
@@ -796,7 +776,7 @@ export async function transferItem(
 
   const column = await lockColumn(client, target.id, null);
   const swimlaneId = await findSwimlane(client, target.id, null);
-  const wip = await checkWip(client, column, itemId);
+  await assertWipRoom(client, column, itemId);
   const last = await client.query<{ max: number | null }>(
     `SELECT max(position) AS max FROM work_items
       WHERE board_id = $1 AND column_id = $2 AND swimlane_id = $3 AND NOT is_column_done
@@ -847,7 +827,6 @@ export async function transferItem(
     { id: item.column_id, name: from.rows[0]?.column_name ?? null },
     { id: column.id, name: column.name },
   );
-  if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
   return getItem(client, itemId);
 }
 
@@ -893,7 +872,7 @@ export async function undiscardItem(
   if (!item.discarded_at) return getItem(client, itemId);
   const column = await lockColumn(client, item.board_id, null);
   const swimlaneId = await findSwimlane(client, item.board_id, null);
-  const wip = await checkWip(client, column, itemId);
+  await assertWipRoom(client, column, itemId);
   const position = await endOfCell(client, item.board_id, column.id, swimlaneId);
   await client.query(
     `UPDATE work_items
@@ -904,7 +883,6 @@ export async function undiscardItem(
   );
   await openTransition(client, itemId, item.board_id, column, false);
   await logActivity(client, itemId, actorId, 'discarded', true, null);
-  if (wip) await logWipExceeded(client, itemId, actorId, column, wip);
   return getItem(client, itemId);
 }
 
